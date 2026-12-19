@@ -32,6 +32,9 @@ function parseAttivita(formData: FormData) {
   if (!nome_attivita) return { ok: false as const, error: 'Inserisci un nome.' }
   if (!tipo || !(TIPI as readonly string[]).includes(tipo)) return { ok: false as const, error: 'Tipo non valido.' }
 
+  const prezzo = prezzo_base ? Number(prezzo_base) : 0
+  if (!(prezzo >= 0 && prezzo < 100000)) return { ok: false as const, error: 'Il prezzo non è valido: deve essere zero o più.' }
+
   const durata = durata_mesi ? Number(durata_mesi) : 0
 
   // Un corso senza durata non avrebbe un periodo: il tecnico non potrebbe mai
@@ -52,7 +55,7 @@ function parseAttivita(formData: FormData) {
     values: {
       nome_attivita,
       tipo,
-      prezzo_base: prezzo_base ? Number(prezzo_base) : 0,
+      prezzo_base: prezzo,
       durata_mesi: durata,
       quantita_ingressi: quantita_ingressi ? Number(quantita_ingressi) : 0,
     },

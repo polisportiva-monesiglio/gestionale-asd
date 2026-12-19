@@ -215,7 +215,7 @@ export async function eseguiConfermaPagamento({
   const { data: ab, error: abErr } = await db
     .from('abbonamenti_soci')
     .select(`
-      id, anno_sportivo, stato_pagamento, importo_tesseramento_uisp, metodo_pagamento, data_acquisto,
+      id, anno_sportivo, stato_pagamento, importo_tesseramento_uisp, prezzo_richiesto, metodo_pagamento, data_acquisto,
       numero_ricevuta_riservato, inizio_scelto, data_inizio_validita, data_fine_validita, inserito_il,
       catalogo_attivita(nome_attivita, prezzo_base, tipo),
       soci(id, nome, cognome, email, cf, minorenne, genitore_email)
@@ -295,7 +295,9 @@ export async function eseguiConfermaPagamento({
   type SocioRicevuta = { nome?: string; cognome?: string; email?: string; cf?: string; minorenne?: boolean; genitore_email?: string | null }
   const socio = Array.isArray(ab.soci) ? (ab.soci[0] as SocioRicevuta) : (ab.soci as SocioRicevuta | null)
   const attivita = Array.isArray(ab.catalogo_attivita) ? ab.catalogo_attivita[0] : (ab.catalogo_attivita as { nome_attivita?: string; prezzo_base?: number; tipo?: string } | null)
-  const prezzoBase = Number(attivita?.prezzo_base ?? 0)
+  // Il prezzo chiesto al socio, non il listino di oggi: puo' essere cambiato
+  // mentre la richiesta aspettava.
+  const prezzoBase = Number(ab.prezzo_richiesto ?? attivita?.prezzo_base ?? 0)
   const uisp = Number(ab.importo_tesseramento_uisp ?? 0)
   const totale = prezzoBase + uisp
   const metodo = ab.metodo_pagamento ?? 'contanti'

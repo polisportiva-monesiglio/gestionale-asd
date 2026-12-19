@@ -61,7 +61,7 @@ export default async function AreaGestoriPage() {
     supabase
       .from('abbonamenti_soci')
       .select(`
-        id, anno_sportivo, socio_id, attivita_id, importo_tesseramento_uisp, metodo_pagamento, data_acquisto, note_socio,
+        id, anno_sportivo, socio_id, attivita_id, importo_tesseramento_uisp, prezzo_richiesto, metodo_pagamento, data_acquisto, note_socio,
         inizio_scelto, data_inizio_validita, data_fine_validita,
         contattato_il, contattato_da_nome,
         catalogo_attivita(nome_attivita, prezzo_base, tipo),
@@ -116,6 +116,7 @@ export default async function AreaGestoriPage() {
     socio_id: string
     attivita_id: string | null
     importo_tesseramento_uisp: number | null
+    prezzo_richiesto: number | null
     metodo_pagamento: string | null
     data_acquisto: string | null
     note_socio: string | null
@@ -141,7 +142,7 @@ export default async function AreaGestoriPage() {
       // minorenne non e' il socio.
       socio: s ?? null,
       nomeAttivita,
-      prezzoBase: Number(att?.prezzo_base ?? 0),
+      prezzoBase: Number(r.prezzo_richiesto ?? att?.prezzo_base ?? 0),
       uisp: Number(r.importo_tesseramento_uisp ?? 0),
       metodo: r.metodo_pagamento,
       dataRichiesta: r.data_acquisto,

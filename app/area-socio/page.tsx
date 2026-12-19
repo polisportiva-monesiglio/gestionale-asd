@@ -61,7 +61,7 @@ export default async function AreaSocioPage({
       .maybeSingle(),
     supabase
       .from('abbonamenti_soci')
-      .select('id, anno_sportivo, attivita_id, stato_pagamento, metodo_pagamento, importo_tesseramento_uisp, note_socio, data_acquisto, inizio_scelto, data_inizio_validita, data_fine_validita, motivo_rifiuto, rifiutato_il, catalogo_attivita(nome_attivita, prezzo_base, tipo), pagamenti_ricevute(id, numero_ricevuta, confermato_il, data_incasso)')
+      .select('id, anno_sportivo, attivita_id, stato_pagamento, metodo_pagamento, importo_tesseramento_uisp, prezzo_richiesto, note_socio, data_acquisto, inizio_scelto, data_inizio_validita, data_fine_validita, motivo_rifiuto, rifiutato_il, catalogo_attivita(nome_attivita, prezzo_base, tipo), pagamenti_ricevute(id, numero_ricevuta, confermato_il, data_incasso)')
       .eq('socio_id', socio?.id ?? '')
       // La stagione in corso, piu' una richiesta rimasta in attesa da quella
       // prima: altrimenti il 15 agosto sparirebbe, con i dati per pagarla.
@@ -153,6 +153,7 @@ export default async function AreaSocioPage({
     stato_pagamento: string
     metodo_pagamento: string | null
     importo_tesseramento_uisp: number | null
+    prezzo_richiesto: number | null
     note_socio: string | null
     data_acquisto: string | null
     inizio_scelto: string | null
@@ -184,7 +185,7 @@ export default async function AreaSocioPage({
       motivo_rifiuto: ab.motivo_rifiuto,
       nome_attivita: act?.nome_attivita ?? null,
       tipo: act?.tipo ?? null,
-      prezzo_base: act?.prezzo_base ?? null,
+      prezzo_base: ab.prezzo_richiesto ?? act?.prezzo_base ?? null,
       ricevutaId: ricevuta?.id ?? null,
       numeroRicevuta: ricevuta?.numero_ricevuta ?? null,
       // Quando la richiesta e' stata decisa. Il socio vede il **cosa** e il

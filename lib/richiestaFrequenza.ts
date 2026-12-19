@@ -36,6 +36,8 @@ export type RigaRichiesta = {
   anno_sportivo: string
   stato_pagamento: 'da_saldare'
   importo_tesseramento_uisp: number
+  /** Il listino di questo momento: se cambia dopo, la richiesta resta a questo. */
+  prezzo_richiesto: number
   metodo_pagamento: string | null
   inizio_scelto: InizioScelto | null
   data_inizio_validita: string | null
@@ -83,8 +85,7 @@ export async function preparaRichiesta({
   // La chiave esterna garantisce che l'attività esista, non che sia ancora in
   // vendita. Senza questo controllo, chi rimanda l'identificativo di
   // un'attività ritirata ottiene il listino vecchio: la ricevuta verrebbe poi
-  // emessa su quel prezzo, perché la conferma legge prezzo_base dalla riga
-  // collegata senza ricontrollare nulla.
+  // emessa su quel prezzo, che si fissa qui e alla conferma non si ricontrolla.
   const { data: attivita } = await db
     .from('catalogo_attivita')
     .select('id, nome_attivita, prezzo_base, durata_mesi, tipo')
@@ -200,6 +201,7 @@ export async function preparaRichiesta({
       stato_pagamento: 'da_saldare',
       // La quota si versa col primo pagamento della stagione.
       importo_tesseramento_uisp: quotaVersata ? 0 : QUOTA_TESSERAMENTO,
+      prezzo_richiesto: Number(attivita.prezzo_base ?? 0),
       metodo_pagamento: metodo,
       inizio_scelto: inizioScelto,
       data_inizio_validita: periodo?.dataInizio ?? null,
