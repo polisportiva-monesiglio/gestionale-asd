@@ -1,4 +1,5 @@
 import { eMinorenne } from '@/lib/firmatario'
+import { normalizzaTelefono } from '@/lib/telefono'
 import { nomeProprio, indirizzoNormalizzato } from '@/lib/nomiPropri'
 
 /**
@@ -82,6 +83,11 @@ function aggiornato(modifica: unknown, attuale: string | null): string {
   return m !== '' ? m : (attuale ?? '')
 }
 
+/** Nella forma con cui lo salva l'iscrizione; se non è un numero resta com'è, e lo rifiuta la rotta. */
+function telefonoUniforme(valore: string): string {
+  return normalizzaTelefono(valore) ?? valore
+}
+
 /**
  * Compone il contenuto che verrà firmato.
  *
@@ -121,7 +127,7 @@ export function datiRinnovo(
     capResidenza: aggiornato(modifiche.capResidenza, socio.cap),
     cittaResidenza: nomeProprio(aggiornato(modifiche.cittaResidenza, socio.citta)),
     provinciaResidenza: aggiornato(modifiche.provinciaResidenza, socio.provincia_residenza),
-    telefono: aggiornato(modifiche.telefono, socio.telefono),
+    telefono: telefonoUniforme(aggiornato(modifiche.telefono, socio.telefono)),
     email: aggiornato(modifiche.email, socio.email),
 
     // I dati del genitore esistono solo finché il socio è minorenne. Per un

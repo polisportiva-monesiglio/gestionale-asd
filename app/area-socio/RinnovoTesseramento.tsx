@@ -5,6 +5,8 @@ import { supabase } from '@/lib/supabase'
 import { Spinner } from '@/app/components/Spinner'
 import { permessoDiCaricare, type PermessoRicordato } from '@/lib/caricaCertificato'
 import { CERTIFICATO_ACCETTATI } from '@/lib/certificatoFile'
+import { scadenzaDaEmissione } from '@/lib/dataCertificato'
+import { giornoRomano } from '@/lib/dataRoma'
 
 export type SocioDaRinnovare = {
   id: string
@@ -91,9 +93,11 @@ export default function RinnovoTesseramento({ socio, annoSportivo, certificatoVa
     consensi.presaAttoInformativa &&
     consensi.consensoCertificatoMedico
 
+  const esitoData = scadenzaDaEmissione(dataCertificato)
+
   const certificatoPronto = riusaCertificato
     ? certificatoValidoFinoAl !== null
-    : file !== null && dataCertificato !== ''
+    : file !== null && esitoData.ok
 
   // Quello che il server firmerà. Serve anche a accorgersi se il socio cambia
   // un dato dopo aver chiesto il codice: in quel caso il codice non vale più,
@@ -347,9 +351,13 @@ export default function RinnovoTesseramento({ socio, annoSportivo, certificatoVa
               <input
                 type="date"
                 value={dataCertificato}
+                max={giornoRomano(new Date())}
                 onChange={e => setDataCertificato(e.target.value)}
                 className={inputClass}
               />
+              {!esitoData.ok && dataCertificato !== '' && (
+                <p className="text-xs text-red-600 mt-1">{esitoData.errore}</p>
+              )}
             </div>
           </div>
         )}

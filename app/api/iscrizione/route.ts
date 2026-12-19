@@ -6,19 +6,13 @@ import { eMinorenne, firmatarioDi, dataNascitaPlausibile } from '@/lib/firmatari
 import { verificaOtp, consumaOtp } from '@/lib/otp'
 import { componiModuloFirmato } from '@/lib/moduloPdf'
 import { getAnnoSportivo } from '@/lib/stagione'
+import { scadenzaDaEmissione } from '@/lib/dataCertificato'
 import { normalizzaTelefono } from '@/lib/telefono'
 import { codiceFiscaleValido } from '@/lib/codiceFiscale'
 import { nomeProprio, indirizzoNormalizzato } from '@/lib/nomiPropri'
 import { notificaNuovaIscrizione } from '@/lib/notifiche'
 import { VERSIONE_REGOLAMENTO, VERSIONE_STATUTO, VERSIONE_PRIVACY } from '@/lib/versioniTesti'
 
-
-function scadenzaCertificato(dataEmissione: string): string | null {
-  const d = new Date(dataEmissione)
-  if (Number.isNaN(d.getTime())) return null
-  d.setFullYear(d.getFullYear() + 1)
-  return d.toISOString().split('T')[0]
-}
 
 export async function POST(req: NextRequest) {
   let dati: Record<string, any>
@@ -58,6 +52,13 @@ export async function POST(req: NextRequest) {
   if (!dataOk.ok) {
     return NextResponse.json({ error: dataOk.motivo }, { status: 400 })
   }
+
+  // Stesso motivo per la data del certificato.
+  const dataCertificato = scadenzaDaEmissione(String(dati.dataCertificato))
+  if (!dataCertificato.ok) {
+    return NextResponse.json({ error: dataCertificato.errore }, { status: 400 })
+  }
+  const scadenza = dataCertificato.scadenza
 
   // I consensi obbligatori si controllano anche qui, non solo nel modulo. Il
   // browser puo' non spuntarli e chiamare l'API lo stesso: senza questo, si
@@ -259,11 +260,6 @@ export async function POST(req: NextRequest) {
   const ip = ipDellaRichiesta(req)
   const annoSportivo = getAnnoSportivo(firmatoIl)
   const minorenne = eMinorenne(String(dati.dataNascita), firmatoIl)
-
-  const scadenza = scadenzaCertificato(String(dati.dataCertificato))
-  if (!scadenza) {
-    return NextResponse.json({ error: 'Data del certificato non valida' }, { status: 400 })
-  }
 
   const socioId = crypto.randomUUID()
   const tesseramentoId = crypto.randomUUID()

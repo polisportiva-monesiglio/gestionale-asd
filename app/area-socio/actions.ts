@@ -4,6 +4,7 @@ import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getAnnoSportivo } from '@/lib/stagione'
+import { scadenzaDaEmissione } from '@/lib/dataCertificato'
 import { revalidatePath } from 'next/cache'
 import { notificaNuovaRichiesta, notificaRichiestaCorsoAiTecnici } from '@/lib/notifiche'
 import { preparaRichiesta, messaggioGiaInAttesa } from '@/lib/richiestaFrequenza'
@@ -97,12 +98,9 @@ export async function registraCertificato(
   // automatica dei certificati scaduti lavora proprio sui riferimenti in
   // tabella. Sarebbe un documento sanitario conservato per sempre, contro
   // quanto dichiara l'informativa.
-  const emissione = new Date(dataCertificato)
-  if (Number.isNaN(emissione.getTime())) {
-    return { ok: false, error: 'La data del certificato non è valida.' }
-  }
-  emissione.setFullYear(emissione.getFullYear() + 1)
-  const scadenzaCertificato = emissione.toISOString().split('T')[0]
+  const data = scadenzaDaEmissione(dataCertificato)
+  if (!data.ok) return { ok: false, error: data.errore }
+  const scadenzaCertificato = data.scadenza
 
   const esito = await socioDellUtente(supabase, user.id, formData.get('socio_id') as string | null)
   if ('errore' in esito) return { ok: false, error: esito.errore }

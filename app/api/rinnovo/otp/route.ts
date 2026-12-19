@@ -3,6 +3,7 @@ import { ipDellaRichiesta } from '@/lib/ip'
 import { emailPlausibile } from '@/lib/email'
 import { firmatarioDi } from '@/lib/firmatario'
 import { inviaCodiceFirma } from '@/lib/otp'
+import { normalizzaTelefono } from '@/lib/telefono'
 import { socioCheRinnova } from '@/lib/rinnovoServer'
 import { datiRinnovo, leggiConsensi, leggiModifiche, consensiCompleti } from '@/lib/rinnovo'
 
@@ -52,6 +53,10 @@ export async function POST(req: NextRequest) {
     // indirizzo scritto male lo lascerebbe fuori.
     if (dati.email !== '' && !emailPlausibile(dati.email)) {
       return NextResponse.json({ error: "L'indirizzo email del socio non è valido." }, { status: 400 })
+    }
+
+    if (dati.telefono !== '' && !normalizzaTelefono(String(dati.telefono))) {
+      return NextResponse.json({ error: 'Il numero di telefono non è valido.' }, { status: 400 })
     }
 
     const esito = await inviaCodiceFirma({

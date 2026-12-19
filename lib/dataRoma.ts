@@ -15,3 +15,9 @@ export function partiRomane(date: Date): { anno: number; mese: number; giorno: n
   const valore = (tipo: string) => Number(parti.find(p => p.type === tipo)?.value)
   return { anno: valore('year'), mese: valore('month'), giorno: valore('day') }
 }
+
+/** Lo stesso giorno come AAAA-MM-GG, confrontabile con le date del database. */
+export function giornoRomano(date: Date): string {
+  const { anno, mese, giorno } = partiRomane(date)
+  return `${anno}-${String(mese).padStart(2, '0')}-${String(giorno).padStart(2, '0')}`
+}

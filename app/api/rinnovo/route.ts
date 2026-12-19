@@ -5,7 +5,8 @@ import { ipDellaRichiesta } from '@/lib/ip'
 import { eMinorenne, firmatarioDi } from '@/lib/firmatario'
 import { verificaOtp, consumaOtp } from '@/lib/otp'
 import { componiModuloFirmato } from '@/lib/moduloPdf'
-import { partiRomane } from '@/lib/dataRoma'
+import { giornoRomano } from '@/lib/dataRoma'
+import { scadenzaDaEmissione } from '@/lib/dataCertificato'
 import { notificaNuovaIscrizione } from '@/lib/notifiche'
 import {
   datiRinnovo,
@@ -17,18 +18,6 @@ import {
 import { socioCheRinnova, certificatoAncoraValido } from '@/lib/rinnovoServer'
 import { VERSIONE_REGOLAMENTO, VERSIONE_STATUTO, VERSIONE_PRIVACY } from '@/lib/versioniTesti'
 
-
-function scadenzaDaEmissione(dataEmissione: string): string | null {
-  const d = new Date(dataEmissione)
-  if (Number.isNaN(d.getTime())) return null
-  d.setFullYear(d.getFullYear() + 1)
-  return d.toISOString().split('T')[0]
-}
-
-function oggiRomano(adesso: Date): string {
-  const { anno, mese, giorno } = partiRomane(adesso)
-  return `${anno}-${String(mese).padStart(2, '0')}-${String(giorno).padStart(2, '0')}`
-}
 
 /**
  * Il rinnovo del tesseramento per la stagione nuova.
@@ -90,7 +79,7 @@ export async function POST(req: NextRequest) {
   }
 
   const supabase = createAdminClient()
-  const oggi = oggiRomano(firmatoIl)
+  const oggi = giornoRomano(firmatoIl)
 
   // 2. Il certificato: o si riusa quello che il socio ha gia' in archivio, o
   //    se ne allega uno nuovo. La tabella pretende comunque una scadenza.
@@ -147,12 +136,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Riferimento del certificato non valido' }, { status: 400 })
     }
 
-    const scadenza = scadenzaDaEmissione(emissione)
-    if (!scadenza) {
-      return NextResponse.json({ error: 'Data del certificato non valida' }, { status: 400 })
+    const data = scadenzaDaEmissione(emissione, firmatoIl)
+    if (!data.ok) {
+      return NextResponse.json({ error: data.errore }, { status: 400 })
     }
     certificatoPath = percorso
-    scadenzaCertificato = scadenza
+    scadenzaCertificato = data.scadenza
   }
 
   // 3. Solo ora il codice viene speso.

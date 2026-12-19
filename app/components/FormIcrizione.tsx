@@ -3,6 +3,8 @@
 import { useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { normalizzaTelefono } from '@/lib/telefono'
+import { scadenzaDaEmissione } from '@/lib/dataCertificato'
+import { giornoRomano } from '@/lib/dataRoma'
 import { codiceFiscaleValido } from '@/lib/codiceFiscale'
 import { permessoDiCaricare, type PermessoRicordato } from '@/lib/caricaCertificato'
 import { Spinner } from '@/app/components/Spinner'
@@ -131,6 +133,7 @@ export default function FormIscrizione() {
   }
 
   const errors = getErrors()
+  const esitoDataCertificato = scadenzaDaEmissione(formData.dataCertificato)
   const under18 = isMinorenne()
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -647,9 +650,13 @@ export default function FormIscrizione() {
                       type="date" 
                       name="dataCertificato" 
                       value={formData.dataCertificato} 
+                      max={giornoRomano(new Date())}
                       onChange={handleChange} 
                       className="w-full p-3.5 border border-gray-300 rounded-xl bg-white shadow-sm focus:ring-2 focus:ring-yellow-200 focus:border-yellow-400 outline-none transition-all text-gray-700 hover:border-gray-400"
                     />
+                    {!esitoDataCertificato.ok && formData.dataCertificato !== '' && (
+                      <p className="text-xs text-red-600 mt-1.5">{esitoDataCertificato.errore}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">Carica Foto o PDF</label>
@@ -667,7 +674,7 @@ export default function FormIscrizione() {
                 <button onClick={prevStep} className="text-gray-500 font-semibold hover:text-gray-900 transition-colors w-full md:w-auto py-3">← Indietro</button>
                 <button 
                   onClick={nextStep} 
-                  disabled={!formData.dataCertificato || !formData.fileCertificato} 
+                  disabled={!esitoDataCertificato.ok || !formData.fileCertificato} 
                   className="px-10 py-4 rounded-xl font-bold bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-100 disabled:text-gray-400 disabled:border disabled:border-gray-200 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all disabled:shadow-none w-full md:w-auto"
                 >
                   Vai alla Firma →

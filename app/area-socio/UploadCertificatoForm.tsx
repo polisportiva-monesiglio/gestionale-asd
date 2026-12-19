@@ -4,6 +4,8 @@ import { useRef, useState } from 'react'
 import { registraCertificato, type ActionResult } from './actions'
 import { Spinner } from '@/app/components/Spinner'
 import { CERTIFICATO_ACCETTATI, MAX_CERTIFICATO } from '@/lib/certificatoFile'
+import { scadenzaDaEmissione } from '@/lib/dataCertificato'
+import { giornoRomano } from '@/lib/dataRoma'
 import { permessoDiCaricare, type PermessoRicordato } from '@/lib/caricaCertificato'
 import { supabase } from '@/lib/supabase'
 
@@ -42,6 +44,11 @@ export default function UploadCertificatoForm({ socioId, hasExisting }: { socioI
     }
     if (!dataCertificato) {
       setStato({ ok: false, error: 'Inserisci la data del certificato.' })
+      return
+    }
+    const data = scadenzaDaEmissione(dataCertificato)
+    if (!data.ok) {
+      setStato({ ok: false, error: data.errore })
       return
     }
     if (file.size > MAX_CERTIFICATO) {
@@ -111,6 +118,7 @@ export default function UploadCertificatoForm({ socioId, hasExisting }: { socioI
           <input
             name="data_certificato"
             type="date"
+            max={giornoRomano(new Date())}
             required
             className={inputClass}
           />
