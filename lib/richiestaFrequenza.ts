@@ -50,7 +50,7 @@ export type RichiestaPreparata = {
 
 export function messaggioGiaInAttesa(chi: Interlocutore): string {
   return chi === 'socio'
-    ? 'Hai già una richiesta in attesa di conferma per questa stagione.'
+    ? 'Hai già una richiesta in attesa di conferma. Potrai farne un’altra quando la segreteria l’avrà decisa.'
     : 'Questo socio ha già una richiesta in attesa: confermala dalla Dashboard.'
 }
 
@@ -177,15 +177,17 @@ export async function preparaRichiesta({
   // atomico è il vincolo UNIQUE parziale su (socio_id, anno_sportivo)
   // WHERE stato_pagamento = 'da_saldare' — evita richieste duplicate e
   // doppio addebito UISP anche in caso di richieste quasi simultanee.
-  const { data: pending } = await db
+  // Qui si guardano tutte le stagioni: dopo il 15 agosto una richiesta ancora
+  // in attesa della stagione prima e' comunque da decidere per prima.
+  const { data: pending, error: pendingErr } = await db
     .from('abbonamenti_soci')
     .select('id')
     .eq('socio_id', socioId)
-    .eq('anno_sportivo', annoSportivo)
     .eq('stato_pagamento', 'da_saldare')
-    .maybeSingle()
+    .limit(1)
 
-  if (pending) return { ok: false, error: messaggioGiaInAttesa(chi) }
+  if (pendingErr) return { ok: false, error: 'Non è stato possibile controllare le richieste in attesa. Riprova.' }
+  if (pending && pending.length > 0) return { ok: false, error: messaggioGiaInAttesa(chi) }
 
   return {
     ok: true,

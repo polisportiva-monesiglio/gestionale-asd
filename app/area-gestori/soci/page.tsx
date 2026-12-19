@@ -107,7 +107,9 @@ export default async function ListaSociPage({
     .map(s => {
       const tess = (s.tesseramenti_annuali ?? []).find(t => t.anno_sportivo === stagioneSelezionata) ?? null
       const absCorrenti = (s.abbonamenti_soci ?? []).filter(a => a.anno_sportivo === stagioneSelezionata)
-      const abPending = absCorrenti.find(a => a.stato_pagamento === 'da_saldare')
+      // Guardando la stagione in corso valgono anche le richieste rimaste in
+      // attesa da quella prima: sono ancora da decidere.
+      const abPending = (stagioneSelezionata === annoCorrente ? s.abbonamenti_soci ?? [] : absCorrenti).find(a => a.stato_pagamento === 'da_saldare')
       const unaAttivita = (a: (typeof absCorrenti)[number]) =>
         Array.isArray(a.catalogo_attivita) ? a.catalogo_attivita[0] ?? null : a.catalogo_attivita
 
@@ -163,7 +165,7 @@ export default async function ListaSociPage({
         },
         perPagamento: {
           tesserato: (s.tesseramenti_annuali ?? []).some(t => t.anno_sportivo === annoCorrente),
-          inAttesa: absStagioneInCorso.some(a => a.stato_pagamento === 'da_saldare'),
+          inAttesa: (s.abbonamenti_soci ?? []).some(a => a.stato_pagamento === 'da_saldare'),
           quotaVersata: absStagioneInCorso.some(a => a.stato_pagamento === 'pagato'),
           // Di tutte le stagioni: fra il 15 e il 31 agosto i giorni gia'
           // pagati stanno in quella precedente.

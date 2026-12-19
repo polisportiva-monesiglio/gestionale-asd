@@ -9,6 +9,7 @@ import { quandoLeggibile } from '@/lib/storicoDecisioni'
 
 export type AbbonamentoFlat = {
   id: string
+  anno_sportivo: string | null
   attivita_id: string | null
   tipo: string | null
   stato_pagamento: string
@@ -280,7 +281,7 @@ export default function AreaSocioTabs({
                         totale={totale}
                         nomeSocio={nomeSocio}
                         nomeAttivita={inAttesa.nome_attivita}
-                        annoSportivo={annoSportivo}
+                        annoSportivo={inAttesa.anno_sportivo ?? annoSportivo}
                       />
                       {pagaDaSolo && (
                         <p className="text-[11px] text-gray-400 mt-2 leading-relaxed">

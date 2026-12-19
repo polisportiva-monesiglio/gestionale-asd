@@ -215,7 +215,7 @@ export async function eseguiConfermaPagamento({
   const { data: ab, error: abErr } = await db
     .from('abbonamenti_soci')
     .select(`
-      id, stato_pagamento, importo_tesseramento_uisp, metodo_pagamento, data_acquisto,
+      id, anno_sportivo, stato_pagamento, importo_tesseramento_uisp, metodo_pagamento, data_acquisto,
       numero_ricevuta_riservato, inizio_scelto, data_inizio_validita, data_fine_validita, inserito_il,
       catalogo_attivita(nome_attivita, prezzo_base, tipo),
       soci(id, nome, cognome, email, cf, minorenne, genitore_email)
@@ -311,13 +311,16 @@ export async function eseguiConfermaPagamento({
       .eq('id', abbonamentiId)
   }
 
+  // La stagione e' quella della richiesta, non quella di oggi: una mandata ad
+  // agosto e confermata a settembre paga un periodo della stagione passata, e
+  // la ricevuta deve dire la stessa cosa che c'e' nel registro.
+  const annoSportivo = (ab.anno_sportivo as string | null) ?? getAnnoSportivo()
+
   // La composizione sta dentro un try perche' puo' fallire per il contenuto e
   // non per un guasto: i font standard di pdf-lib codificano in WinAnsi, e un
   // nome fuori dal Latin-1 fa lanciare drawText. Senza questo, l'eccezione
   // scavalcava tutti i rilasci scritti piu' sotto e lasciava l'abbonamento a
   // meta', con un numero di ricevuta gia' bruciato.
-  const annoSportivo = getAnnoSportivo()
-
   let pdfBytes: Uint8Array
   try {
     pdfBytes = await componiRicevuta({

@@ -56,17 +56,18 @@ export default async function AreaGestoriPage() {
     { data: abbonamentiRaw },
     { data: recentiRaw },
   ] = await Promise.all([
+    // Senza filtro di stagione: una richiesta aspetta finche' qualcuno la
+    // decide. Filtrando, il 15 agosto sparivano quelle mandate prima.
     supabase
       .from('abbonamenti_soci')
       .select(`
-        id, socio_id, attivita_id, importo_tesseramento_uisp, metodo_pagamento, data_acquisto, note_socio,
+        id, anno_sportivo, socio_id, attivita_id, importo_tesseramento_uisp, metodo_pagamento, data_acquisto, note_socio,
         inizio_scelto, data_inizio_validita, data_fine_validita,
         contattato_il, contattato_da_nome,
         catalogo_attivita(nome_attivita, prezzo_base, tipo),
         soci(nome, cognome, email, telefono, minorenne, genitore_nome, genitore_cognome, genitore_email, genitore_recapito)
       `)
       .eq('stato_pagamento', 'da_saldare')
-      .eq('anno_sportivo', annoSportivo)
       .order('data_acquisto', { ascending: true }),
     supabase
       .from('tesseramenti_annuali')
@@ -111,6 +112,7 @@ export default async function AreaGestoriPage() {
 
   type RawRichiesta = {
     id: string
+    anno_sportivo: string | null
     socio_id: string
     attivita_id: string | null
     importo_tesseramento_uisp: number | null
@@ -132,6 +134,7 @@ export default async function AreaGestoriPage() {
     const nomeAttivita = att?.nome_attivita ?? '—'
     return {
       id: r.id,
+      stagione: r.anno_sportivo,
       nomeSocio: s ? `${s.nome} ${s.cognome}` : '—',
       emailSocio: s?.email ?? null,
       // Grezzo: chi contattare lo decide `ContattiRichiesta`, perche' per un
@@ -440,6 +443,11 @@ export default async function AreaGestoriPage() {
                       <span className="px-2 py-0.5 bg-white border border-gray-200 rounded-lg text-gray-600">
                         {r.nomeAttivita}
                       </span>
+                      {r.stagione && r.stagione !== annoSportivo && (
+                        <span className="px-2 py-0.5 bg-orange-50 border border-orange-200 rounded-lg text-orange-700 font-semibold">
+                          Stagione {r.stagione}
+                        </span>
+                      )}
                       {r.uisp > 0 && (
                         <span className="px-2 py-0.5 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-700">
                           +€{r.uisp} tesseramento

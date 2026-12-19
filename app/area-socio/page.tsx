@@ -61,9 +61,11 @@ export default async function AreaSocioPage({
       .maybeSingle(),
     supabase
       .from('abbonamenti_soci')
-      .select('id, attivita_id, stato_pagamento, metodo_pagamento, importo_tesseramento_uisp, note_socio, data_acquisto, inizio_scelto, data_inizio_validita, data_fine_validita, motivo_rifiuto, rifiutato_il, catalogo_attivita(nome_attivita, prezzo_base, tipo), pagamenti_ricevute(id, numero_ricevuta, confermato_il, data_incasso)')
+      .select('id, anno_sportivo, attivita_id, stato_pagamento, metodo_pagamento, importo_tesseramento_uisp, note_socio, data_acquisto, inizio_scelto, data_inizio_validita, data_fine_validita, motivo_rifiuto, rifiutato_il, catalogo_attivita(nome_attivita, prezzo_base, tipo), pagamenti_ricevute(id, numero_ricevuta, confermato_il, data_incasso)')
       .eq('socio_id', socio?.id ?? '')
-      .eq('anno_sportivo', annoSportivo)
+      // La stagione in corso, piu' una richiesta rimasta in attesa da quella
+      // prima: altrimenti il 15 agosto sparirebbe, con i dati per pagarla.
+      .or(`anno_sportivo.eq.${annoSportivo},stato_pagamento.eq.da_saldare`)
       .order('data_acquisto', { ascending: false }),
     supabase
       .from('catalogo_attivita')
@@ -146,6 +148,7 @@ export default async function AreaSocioPage({
   // Appiattisce il join catalogo_attivita per passare dati serializzabili al client
   type RawAb = {
     id: string
+    anno_sportivo: string | null
     attivita_id: string | null
     stato_pagamento: string
     metodo_pagamento: string | null
@@ -168,6 +171,7 @@ export default async function AreaSocioPage({
     const ricevuta = ab.pagamenti_ricevute?.[0] ?? null
     return {
       id: ab.id,
+      anno_sportivo: ab.anno_sportivo,
       attivita_id: ab.attivita_id,
       stato_pagamento: ab.stato_pagamento,
       metodo_pagamento: ab.metodo_pagamento,
