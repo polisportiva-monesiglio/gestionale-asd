@@ -65,6 +65,6 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const { destinazione } = await agganciaEDecidiDove(supabase, data.user.id, data.user.email)
+  const { destinazione } = await agganciaEDecidiDove(supabase, data.user.email)
   return NextResponse.json({ ok: true, destinazione })
 }

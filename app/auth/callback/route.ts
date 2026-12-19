@@ -36,6 +36,6 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/auth/non-autorizzato?motivo=link`)
   }
 
-  const { destinazione } = await agganciaEDecidiDove(supabase, data.user.id, data.user.email)
+  const { destinazione } = await agganciaEDecidiDove(supabase, data.user.email)
   return NextResponse.redirect(`${origin}${destinazione}`)
 }

@@ -11,25 +11,18 @@ import type { createClient } from '@/lib/supabase/server'
  * spedire il codice era scelto da una parte e verificato dall'altra, e per un
  * minorenne le due scelte non coincidevano.
  *
- * L'aggancio si fa con la sessione appena creata, non con la chiave di
- * servizio: così è la RLS a stabilire che quella riga sia davvero di chi si è
- * autenticato, e non un controllo che potrei scrivere storto. Le policy
- * `claim by email` pretendono `user_id is null`, quindi una riga già di
- * qualcun altro non si può rubare.
+ * L'aggancio lo fanno tre funzioni del database, chiamate con la sessione
+ * appena creata: l'indirizzo lo leggono dal token di chi si è autenticato, non
+ * da un parametro, scrivono soltanto `user_id` e solo dove è ancora vuoto,
+ * quindi una riga già di qualcun altro non si può rubare.
  */
 export type EsitoAccesso = { destinazione: string }
 
 export async function agganciaEDecidiDove(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
   email: string | undefined
 ): Promise<EsitoAccesso> {
-  // Supabase normalizza già in minuscolo l'indirizzo dell'account, ma qui il
-  // confronto è esatto — sia in `.eq()` sia nelle policy — quindi l'assunzione
-  // va scritta invece che sperata.
-  const indirizzo = email?.toLowerCase()
-
-  if (!indirizzo) {
+  if (!email) {
     console.error('Accesso senza indirizzo email associato all’utente')
     return { destinazione: '/auth/non-autorizzato' }
   }
@@ -54,39 +47,22 @@ export async function agganciaEDecidiDove(
   if (eTecnico === true) {
     // Un istruttore e' spesso anche socio: le sue righe di socio si agganciano
     // lo stesso, cosi' dall'area tecnico raggiunge anche la propria area.
-    await supabase.from('soci').update({ user_id: userId }).eq('email', indirizzo).is('user_id', null)
+    const { error } = await supabase.rpc('aggancia_socio')
+    if (error) console.error('Aggancio del socio all’account fallito:', error.message)
     return { destinazione: '/area-tecnico' }
   }
 
   // Socio? Anche più d'uno: un genitore indica la propria email sul modulo di
   // ciascun figlio, quindi allo stesso indirizzo possono corrispondere più
-  // soci. Vanno agganciati tutti, e la ricerca non può usare maybeSingle(),
-  // che con due righe restituisce errore — era così che due fratelli si
-  // bloccavano a vicenda l'accesso, leggendo "Email non riconosciuta".
-  const { data: soci, error: erroreSoci } = await supabase
-    .from('soci')
-    .select('id')
-    .eq('email', indirizzo)
+  // soci, e la funzione li aggancia tutti. Fino al 19 dicembre 2026 lo faceva
+  // un update permesso da una policy, che vincolava la riga e non le colonne.
+  const { data: eSocio, error: erroreSocio } = await supabase.rpc('aggancia_socio')
 
-  if (erroreSoci) {
-    console.error('Ricerca del socio per email fallita:', erroreSoci.message)
+  if (erroreSocio) {
+    console.error('Aggancio del socio all’account fallito:', erroreSocio.message)
     return { destinazione: '/auth/non-autorizzato?motivo=link' }
   }
-
-  if ((soci?.length ?? 0) > 0) {
-    const { error: aggancioErr } = await supabase
-      .from('soci')
-      .update({ user_id: userId })
-      .eq('email', indirizzo)
-      .is('user_id', null)
-
-    // L'aggancio può fallire senza impedire l'accesso — le righe già agganciate
-    // restano tali — ma se fallisce in silenzio il socio entra e non vede nulla,
-    // che è il modo peggiore di rompersi.
-    if (aggancioErr) console.error('Aggancio del socio all’account fallito:', aggancioErr.message)
-
-    return { destinazione: '/area-socio' }
-  }
+  if (eSocio === true) return { destinazione: '/area-socio' }
 
   return { destinazione: '/auth/non-autorizzato' }
 }
