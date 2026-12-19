@@ -65,8 +65,9 @@ export default async function ListaSociPage({
       id, nome, cognome, email, telefono, data_registrazione,
       luogo_nascita, provincia_nascita, data_nascita, cf,
       indirizzo, cap, citta, provincia_residenza, minorenne,
+      genitore_nome, genitore_cognome, genitore_email, genitore_recapito,
       tesseramenti_annuali(id, anno_sportivo, data_scadenza_certificato, url_modulo_firmato_pdf, url_certificato_pdf),
-      abbonamenti_soci(anno_sportivo, stato_pagamento, data_acquisto, attivita_id, data_fine_validita, catalogo_attivita(nome_attivita, tipo))
+      abbonamenti_soci(id, anno_sportivo, stato_pagamento, data_acquisto, attivita_id, data_fine_validita, catalogo_attivita(nome_attivita, tipo))
     `)
     .order('cognome')
 
@@ -86,8 +87,13 @@ export default async function ListaSociPage({
     citta: string | null
     provincia_residenza: string | null
     minorenne: boolean | null
+    genitore_nome: string | null
+    genitore_cognome: string | null
+    genitore_email: string | null
+    genitore_recapito: string | null
     tesseramenti_annuali: { id: string; anno_sportivo: string; data_scadenza_certificato: string | null; url_modulo_firmato_pdf: string | null; url_certificato_pdf: string | null }[] | null
     abbonamenti_soci: {
+      id: string
       anno_sportivo: string | null
       stato_pagamento: string | null
       data_acquisto: string | null
@@ -137,11 +143,24 @@ export default async function ListaSociPage({
         frequenze,
         frequenzaFinoAl: frequenze[0]?.fine ?? null,
         richiestaInAttesa: abPending ? unaAttivita(abPending)?.nome_attivita ?? 'Richiesta' : null,
+        richiestaId: abPending?.id ?? null,
         tesseramentoId: tess?.id ?? null,
         haModulo: !!tess?.url_modulo_firmato_pdf,
         haCertificato: !!tess?.url_certificato_pdf,
         nuovoIscritto,
         presenteStagione: !!tess || absCorrenti.some(a => a.stato_pagamento === 'pagato' || a.stato_pagamento === 'da_saldare'),
+        // Per un minorenne si contatta il genitore: lo decide `contattoDi`.
+        contatti: {
+          nome: s.nome,
+          cognome: s.cognome,
+          email: s.email,
+          telefono: s.telefono,
+          minorenne: s.minorenne,
+          genitore_nome: s.genitore_nome,
+          genitore_cognome: s.genitore_cognome,
+          genitore_email: s.genitore_email,
+          genitore_recapito: s.genitore_recapito,
+        },
         perPagamento: {
           tesserato: (s.tesseramenti_annuali ?? []).some(t => t.anno_sportivo === annoCorrente),
           inAttesa: absStagioneInCorso.some(a => a.stato_pagamento === 'da_saldare'),

@@ -41,6 +41,8 @@ export type Contatto = {
   perConto: string | null
   /** Numero in formato internazionale, pronto per `tel:`. */
   telefono: string | null
+  /** L'indirizzo della stessa persona: per un minorenne, quello del genitore. */
+  email: string | null
 }
 
 export type Periodo = { inizio: string | null; fine: string | null }
@@ -62,6 +64,7 @@ export function contattoDi(s: DatiSocio): Contatto {
         nomeBreve: s.genitore_nome?.trim() || genitore || 'a te',
         perConto: socio,
         telefono: recapitoTelefono,
+        email: s.genitore_email?.trim() || (recapito?.includes('@') ? recapito : null),
       }
     }
   }
@@ -71,6 +74,7 @@ export function contattoDi(s: DatiSocio): Contatto {
     nomeBreve: s.nome?.trim() || socio,
     perConto: null,
     telefono: normalizzaTelefono(s.telefono),
+    email: s.email?.trim() || null,
   }
 }
 
@@ -122,4 +126,14 @@ export function linkWhatsAppRinnovo(c: Contatto, attivita: string, fine: string,
 export function linkWhatsApp(c: Contatto, attivita: string, periodo?: Periodo): string | null {
   if (!c.telefono) return null
   return `https://wa.me/${c.telefono.replace('+', '')}?text=${encodeURIComponent(messaggioRichiesta(c, attivita, periodo))}`
+}
+
+/**
+ * WhatsApp dalla scheda di un socio, quando non c'e' una richiesta di cui
+ * parlare: il messaggio dice solo chi scrive, il resto lo mette il gestore.
+ */
+export function linkWhatsAppSemplice(c: Contatto): string | null {
+  if (!c.telefono) return null
+  const testo = `Ciao ${c.nomeBreve}, ti scrivo dalla ASD Polisportiva Monesiglio.`
+  return `https://wa.me/${c.telefono.replace('+', '')}?text=${encodeURIComponent(testo)}`
 }

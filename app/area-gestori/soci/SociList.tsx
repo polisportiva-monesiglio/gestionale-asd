@@ -1,74 +1,17 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { ListaDecisioni } from '../ListaDecisioni'
+import { useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import type { Decisione } from '@/lib/storicoDecisioni'
 import { ordinaSoci, type Colonna, type Verso } from '@/lib/ordinaSoci'
 import {
-  filtraSoci, statoCertificato, statoFrequenza, quantiFiltriAttivi, FILTRI_VUOTI,
+  filtraSoci, quantiFiltriAttivi, FILTRI_VUOTI,
   VOCI_FREQUENZA, VOCI_CERTIFICATO, VOCI_ISCRITTO, type Filtri,
 } from '@/lib/filtraSoci'
-import { giorniAllaScadenza } from '@/lib/analisi'
 import { formattaGiorno } from '@/lib/abbonamento'
-import { quandoScade } from '@/lib/scadenzeFrequenza'
-import { ModificaSocio, type SocioDaCorreggere } from './ModificaSocio'
-import { RegistraPagamento, type AttivitaAListino, type SituazionePagamenti } from './RegistraPagamento'
-
-type Socio = {
-  id: string
-  nome: string
-  cognome: string
-  email: string | null
-  telefono: string | null
-  dataRegistrazione: string | null
-  scadenzaCert: string | null
-  frequenze: { attivita: string; fine: string }[]
-  frequenzaFinoAl: string | null
-  richiestaInAttesa: string | null
-  tesseramentoId: string | null
-  haModulo: boolean
-  haCertificato: boolean
-  nuovoIscritto: boolean
-  daCorreggere: SocioDaCorreggere
-  perPagamento: SituazionePagamenti
-}
-
-function formatData(d: string | null) {
-  if (!d) return '—'
-  return new Date(d).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' })
-}
-
-// Quello che scrive la pastiglia e quello per cui filtra l'elenco a tendina
-// vengono dalla **stessa** funzione: erano due conti separati sullo stesso
-// dato, ed e' il modo classico in cui una tabella comincia a mentire — filtri
-// "Scaduto" e ti restano righe che dicono "Valido".
-function badgeScadenza(scadenza: string | null) {
-  switch (statoCertificato(scadenza)) {
-    case 'mancante':
-      return { label: 'Mancante', cls: 'bg-gray-100 text-gray-500' }
-    case 'scaduto':
-      return { label: 'Scaduto', cls: 'bg-red-100 text-red-700' }
-    case 'in_scadenza':
-      return { label: `${giorniAllaScadenza(scadenza as string)}g`, cls: 'bg-yellow-100 text-yellow-700' }
-    default:
-      return { label: 'Valido', cls: 'bg-green-100 text-green-700' }
-  }
-}
-
-// Come per il certificato: la pastiglia e il filtro usano `statoFrequenza`,
-// cosi' «Scaduta» nel filtro trova esattamente le righe con scritto «Scaduta».
-function badgeFrequenza(finoAl: string | null) {
-  switch (statoFrequenza(finoAl)) {
-    case 'nessuna':
-      return { label: 'Nessuna', cls: 'bg-gray-100 text-gray-500' }
-    case 'scaduta':
-      return { label: 'Scaduta', cls: 'bg-red-100 text-red-700' }
-    case 'in_scadenza':
-      return { label: quandoScade(giorniAllaScadenza(finoAl as string)), cls: 'bg-yellow-100 text-yellow-700' }
-    default:
-      return { label: 'Attiva', cls: 'bg-green-100 text-green-700' }
-  }
-}
+import { SchedaSocio, type Socio } from './SchedaSocio'
+import type { AttivitaAListino } from './RegistraPagamento'
+import { badgeScadenza, badgeFrequenza, formatData } from './pastiglie'
 
 /* Le regole di ordinamento stanno in `lib/ordinaSoci.ts`: hanno due eccezioni
    volute (certificato e frequenza si ordinano per urgenza, non per valore) e
@@ -78,6 +21,10 @@ const CLASSE_FILTRO =
   'w-full min-w-[7rem] px-2 py-1.5 text-xs font-normal border border-gray-200 rounded-lg bg-white ' +
   'text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500'
 
+const CLASSE_FILTRO_TELEFONO =
+  'mt-1 w-full px-3 py-2.5 text-sm font-normal border border-gray-200 rounded-xl bg-white ' +
+  'text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500'
+
 const INTESTAZIONI: { chiave: Colonna; testo: string }[] = [
   { chiave: 'socio', testo: 'Socio' },
   { chiave: 'frequenza', testo: 'Frequenza' },
@@ -85,6 +32,15 @@ const INTESTAZIONI: { chiave: Colonna; testo: string }[] = [
   { chiave: 'iscritto', testo: 'Iscritto il' },
   { chiave: 'email', testo: 'Email' },
   { chiave: 'telefono', testo: 'Telefono' },
+]
+
+/* Su telefono non ci sono le intestazioni da toccare: gli ordini che servono
+   stanno in una tendina. */
+const ORDINI: { valore: string; testo: string; colonna: Colonna; verso: Verso }[] = [
+  { valore: 'socio', testo: 'Cognome', colonna: 'socio', verso: 'su' },
+  { valore: 'frequenza', testo: 'Frequenza: prima chi scade', colonna: 'frequenza', verso: 'su' },
+  { valore: 'certificato', testo: 'Certificato: prima chi scade', colonna: 'certificato', verso: 'su' },
+  { valore: 'iscritto', testo: 'Ultimi iscritti', colonna: 'iscritto', verso: 'giu' },
 ]
 
 /* -------------------------------------------------------------------- */
@@ -107,17 +63,20 @@ export function SociList({
   /** La stagione in corso, non quella scelta per l'elenco: si paga solo questa. */
   annoSportivo: string
 }) {
-  const [aperto, setAperto] = useState<string | null>(null)
+  // Quale scheda e' aperta sta nell'indirizzo, non in uno stato: su telefono il
+  // gesto «indietro» e' il modo naturale di chiudere, e deve tornare
+  // all'elenco invece di uscire dalla pagina.
+  const parametri = useSearchParams()
+  const aperto = parametri.get('socio')
+  // «Indietro» non e' immediato: un doppio tocco su chiudi tornerebbe indietro
+  // due volte, uscendo dall'elenco.
+  const inChiusura = useRef(false)
   const [colonna, setColonna] = useState<Colonna>('socio')
   const [verso, setVerso] = useState<Verso>('su')
   const [filtri, setFiltri] = useState<Filtri>(FILTRI_VUOTI)
   // La riga dei filtri sta nascosta finche' non serve: su venti soci la si usa
   // di rado, e sei caselle sempre aperte sopra la tabella la allontanano.
   const [mostraFiltri, setMostraFiltri] = useState(false)
-  // Una riga per volta: due moduli di correzione aperti insieme sono due modi
-  // di perdere quello che si stava scrivendo nell'altro.
-  const [inCorrezione, setInCorrezione] = useState<string | null>(null)
-  const [inPagamento, setInPagamento] = useState<string | null>(null)
 
   const attivi = quantiFiltriAttivi(filtri)
   const cambia = (campo: keyof Filtri, valore: string) =>
@@ -141,9 +100,30 @@ export function SociList({
   )
 
   const socioAperto = aperto ? soci.find(s => s.id === aperto) ?? null : null
-  const socioInCorrezione = inCorrezione ? soci.find(s => s.id === inCorrezione) ?? null : null
-  const socioInPagamento = inPagamento ? soci.find(s => s.id === inPagamento) ?? null : null
-  const storicoAperto = aperto ? decisioniPerSocio[aperto] ?? [] : []
+
+  function apriScheda(id: string) {
+    inChiusura.current = false
+    const p = new URLSearchParams(parametri.toString())
+    p.set('socio', id)
+    window.history.pushState({ schedaAperta: true }, '', `?${p.toString()}`)
+  }
+
+  function chiudiScheda() {
+    if (inChiusura.current) return
+    inChiusura.current = true
+    // Se la scheda l'ha aperta questa pagina si torna indietro, cosi' non resta
+    // una voce in piu' da attraversare. Se si e' arrivati da un collegamento,
+    // «indietro» porterebbe altrove: si toglie solo il parametro.
+    if (window.history.state?.schedaAperta) {
+      window.history.back()
+      return
+    }
+    const p = new URLSearchParams(parametri.toString())
+    p.delete('socio')
+    window.history.replaceState(null, '', p.size > 0 ? `?${p.toString()}` : window.location.pathname)
+  }
+
+  const ordineScelto = ORDINI.find(o => o.colonna === colonna && o.verso === verso)?.valore ?? ''
 
   return (
     <>
@@ -181,6 +161,50 @@ export function SociList({
             </button>
           )}
         </div>
+
+        {/* Su telefono i filtri non possono stare sotto le intestazioni, che
+            non ci sono. Cognome, email e telefono li trova gia' la ricerca. */}
+        {mostraFiltri && (
+          <div className="md:hidden grid grid-cols-2 gap-3 mt-3">
+            {([
+              { campo: 'frequenza', testo: 'Frequenza', vuoto: 'Tutte', voci: VOCI_FREQUENZA },
+              { campo: 'certificato', testo: 'Certificato', vuoto: 'Tutti', voci: VOCI_CERTIFICATO },
+              { campo: 'iscritto', testo: 'Iscritto', vuoto: 'Da sempre', voci: VOCI_ISCRITTO },
+            ] as const).map(f => (
+              <label key={f.campo} className="block text-xs font-semibold text-gray-500">
+                {f.testo}
+                <select
+                  value={filtri[f.campo]}
+                  onChange={e => cambia(f.campo, e.target.value)}
+                  className={CLASSE_FILTRO_TELEFONO}
+                >
+                  <option value="">{f.vuoto}</option>
+                  {f.voci.map(v => (
+                    <option key={v.valore} value={v.valore}>{v.testo}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <label className="block text-xs font-semibold text-gray-500">
+              Ordina per
+              <select
+                value={ordineScelto}
+                onChange={e => {
+                  const o = ORDINI.find(x => x.valore === e.target.value)
+                  if (!o) return
+                  setColonna(o.colonna)
+                  setVerso(o.verso)
+                }}
+                className={CLASSE_FILTRO_TELEFONO}
+              >
+                {ordineScelto === '' && <option value="">Scelto dal computer</option>}
+                {ORDINI.map(o => (
+                  <option key={o.valore} value={o.valore}>{o.testo}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
       </div>
 
       <div className="bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-3xl border border-gray-100 border-t-[6px] border-t-blue-600 overflow-hidden">
@@ -190,12 +214,59 @@ export function SociList({
           </p>
         ) : (
           <>
-            {/* Su un telefono la tabella non ci sta, e stringerla renderebbe
-                illeggibile ogni colonna. Scorre in orizzontale dentro il
-                proprio riquadro — la pagina no — e la colonna del nome resta
-                ferma a sinistra: scorrendo verso destra, senza, non si sa più
-                di chi è la riga che si sta guardando. */}
-            <div className="overflow-x-auto">
+            {/* Su un telefono la tabella non ci sta: scorrerla di lato per
+                leggere una riga era scomodo. Qui resta chi e' e le due cose
+                che chiedono di agire; il resto sta nella scheda. */}
+            <ul className="md:hidden divide-y divide-gray-100">
+              {righe.map(s => {
+                const cert = badgeScadenza(s.scadenzaCert)
+                const freq = badgeFrequenza(s.frequenzaFinoAl)
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => apriScheda(s.id)}
+                      className="w-full text-left px-4 py-3.5 flex items-center gap-3 active:bg-blue-50 transition-colors"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-bold text-sm text-gray-900 break-words">
+                          {s.cognome} {s.nome}
+                        </span>
+                        <span className="block text-xs text-gray-500 mt-0.5">
+                          {s.frequenzaFinoAl
+                            ? `Frequenza fino al ${formattaGiorno(s.frequenzaFinoAl)}`
+                            : 'Nessuna frequenza pagata'}
+                          {s.frequenze.length > 1 && ` (+${s.frequenze.length - 1})`}
+                        </span>
+                        <span className="flex flex-wrap gap-1.5 mt-1.5">
+                          {s.frequenzaFinoAl && (
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${freq.cls}`}>
+                              {freq.label}
+                            </span>
+                          )}
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${cert.cls}`}>
+                            Cert. {cert.label.toLowerCase()}
+                          </span>
+                          {s.richiestaInAttesa && (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700">
+                              Richiesta in attesa
+                            </span>
+                          )}
+                          {s.nuovoIscritto && (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700">
+                              Nuovo
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <span aria-hidden className="text-gray-300 text-xl leading-none shrink-0">›</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-gray-200 bg-gray-50">
@@ -325,7 +396,6 @@ export function SociList({
                   {righe.map(s => {
                     const certBadge = badgeScadenza(s.scadenzaCert)
                     const abBadge = badgeFrequenza(s.frequenzaFinoAl)
-                    const storico = decisioniPerSocio[s.id] ?? []
                     const apertoQui = aperto === s.id
 
                     return (
@@ -336,51 +406,18 @@ export function SociList({
                         }`}
                       >
                         <td className={`px-3 py-3 sticky left-0 z-10 ${apertoQui ? 'bg-[#F4F8FF]' : 'bg-white'}`}>
-                          <p className="font-bold text-sm text-gray-900 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => apriScheda(s.id)}
+                            className="font-bold text-sm text-gray-900 hover:text-blue-700 hover:underline whitespace-nowrap text-left transition-colors"
+                          >
                             {s.cognome} {s.nome}
-                          </p>
+                          </button>
                           {s.nuovoIscritto && (
-                            <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-blue-100 text-blue-700">
+                            <span className="block w-fit mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-blue-100 text-blue-700">
                               🆕 Nuovo iscritto
                             </span>
                           )}
-                          {storico.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAperto(apertoQui ? null : s.id)
-                                setInPagamento(null)
-                              }}
-                              aria-expanded={apertoQui}
-                              className="block mt-1 text-[10px] font-semibold text-gray-500 hover:text-blue-700 transition-colors whitespace-nowrap"
-                            >
-                              {apertoQui ? '▾' : '▸'} Storico ({storico.length})
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setInCorrezione(inCorrezione === s.id ? null : s.id)
-                              setAperto(null)
-                              setInPagamento(null)
-                            }}
-                            aria-expanded={inCorrezione === s.id}
-                            className="block mt-1 text-[10px] font-semibold text-gray-500 hover:text-blue-700 transition-colors whitespace-nowrap"
-                          >
-                            {inCorrezione === s.id ? '▾' : '▸'} Correggi i dati
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setInPagamento(inPagamento === s.id ? null : s.id)
-                              setAperto(null)
-                              setInCorrezione(null)
-                            }}
-                            aria-expanded={inPagamento === s.id}
-                            className="block mt-1 text-[10px] font-semibold text-blue-700 hover:text-blue-900 transition-colors whitespace-nowrap"
-                          >
-                            {inPagamento === s.id ? '▾' : '▸'} Registra pagamento
-                          </button>
                         </td>
 
                         <td className="px-3 py-3 whitespace-nowrap">
@@ -468,49 +505,6 @@ export function SociList({
               </table>
             </div>
 
-            {/* Lo storico aperto sta sotto la tabella e non dentro una riga:
-                dentro seguirebbe lo scorrimento orizzontale e scivolerebbe
-                fuori schermo proprio mentre lo si legge. */}
-            {socioInCorrezione && (
-              <div className="border-t border-gray-200 bg-gray-50 p-4 sm:p-5">
-                <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-3">
-                  Correggi i dati — {socioInCorrezione.cognome} {socioInCorrezione.nome}
-                </p>
-                {/* La chiave azzera il modulo passando da un socio all'altro:
-                    senza, quello che si era scritto per il primo resterebbe
-                    nei campi del secondo. */}
-                <ModificaSocio
-                  key={socioInCorrezione.id}
-                  socio={socioInCorrezione.daCorreggere}
-                  onFatto={() => setInCorrezione(null)}
-                />
-              </div>
-            )}
-
-            {socioInPagamento && (
-              <div className="border-t border-gray-200 bg-gray-50 p-4 sm:p-5">
-                <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-3">
-                  Registra pagamento — {socioInPagamento.cognome} {socioInPagamento.nome}
-                </p>
-                <RegistraPagamento
-                  key={socioInPagamento.id}
-                  socioId={socioInPagamento.id}
-                  situazione={socioInPagamento.perPagamento}
-                  attivita={attivita}
-                  annoSportivo={annoSportivo}
-                  onChiudi={() => setInPagamento(null)}
-                />
-              </div>
-            )}
-
-            {socioAperto && storicoAperto.length > 0 && (
-              <div className="border-t border-gray-200 bg-gray-50 p-4 sm:p-5">
-                <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2.5">
-                  Storico richieste — {socioAperto.cognome} {socioAperto.nome}
-                </p>
-                <ListaDecisioni decisioni={storicoAperto} mostraSocio={false} />
-              </div>
-            )}
           </>
         )}
       </div>
@@ -518,8 +512,21 @@ export function SociList({
       <p className="text-[11px] text-gray-400 px-2">
         {righe.length} {righe.length === 1 ? 'socio' : 'soci'}
         {attivi > 0 ? ` su ${soci.length}, con ${attivi} ${attivi === 1 ? 'filtro' : 'filtri'}` : ''}
-        {' · tocca l’intestazione di una colonna per ordinare'}
+        <span className="hidden md:inline">
+          {' · tocca un nome per aprire la scheda, l’intestazione di una colonna per ordinare'}
+        </span>
       </p>
+
+      {socioAperto && (
+        <SchedaSocio
+          key={socioAperto.id}
+          socio={socioAperto}
+          storico={decisioniPerSocio[socioAperto.id] ?? []}
+          attivita={attivita}
+          annoSportivo={annoSportivo}
+          onChiudi={chiudiScheda}
+        />
+      )}
     </>
   )
 }
