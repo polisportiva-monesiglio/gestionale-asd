@@ -61,6 +61,12 @@ export function ListaDecisioni({
                   {quandoLeggibile(d.quando, d.oraNota)}
                 </p>
 
+                {d.inseritaDalGestore && (
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    Inserita da {d.inseritaDa ?? 'un gestore'}, senza richiesta del socio
+                  </p>
+                )}
+
                 {rifiutata && d.motivoRifiuto && (
                   <p className="mt-2 rounded-xl bg-white border border-red-200 px-3 py-2 text-xs text-red-800 leading-relaxed">
                     <span className="font-bold block mb-0.5">Motivo</span>

@@ -9,6 +9,7 @@ import {
   decorrenzeAmmesse,
   decorrenzeLibere,
   coperturaFinoAl,
+  disponibilitaAttivita,
   type InizioScelto,
   type PeriodoPagato,
 } from '@/lib/abbonamento'
@@ -95,19 +96,6 @@ export default function RichiestaAbbonamentoForm({
   // "Dal mese in corso" parte oggi: se non e' libera, oggi e' gia' pagato.
   const copertoAncora = !libere.mese_corrente
 
-  // Un'attivita' si puo' chiedere se almeno una decorrenza regge a tutti e due
-  // i controlli.
-  const disponibilita = (a: Attivita): 'si' | 'stagione' | 'coperto' => {
-    const d = a.durata_mesi ?? 0
-    if (d < 1) return 'si'
-    const st = decorrenzeAmmesse(d, annoSportivo)
-    if (!st.mese_corrente && !st.mese_successivo) return 'stagione'
-    const lb = decorrenzeLibere(d, coperturaFinoAl(a, periodiPagati))
-    return (st.mese_corrente && lb.mese_corrente) || (st.mese_successivo && lb.mese_successivo)
-      ? 'si'
-      : 'coperto'
-  }
-
   return (
     <form action={action} className="space-y-5">
       {/* A un accesso possono corrispondere piu' soci: il server deve sapere
@@ -136,7 +124,7 @@ export default function RichiestaAbbonamentoForm({
         >
           <option value="">Scegli l&apos;attività…</option>
           {attivita.map(a => {
-            const disponibile = disponibilita(a)
+            const disponibile = disponibilitaAttivita(a, annoSportivo, periodiPagati)
             return (
               <option key={a.id} value={a.id} disabled={disponibile !== 'si'}>
                 {a.nome_attivita}

@@ -49,6 +49,16 @@ export default async function ListaSociPage({
     ])
   ).sort((a, b) => b.localeCompare(a))
 
+  // Per registrare un pagamento: il listino e' uguale per tutti, e vale sempre
+  // la stagione in corso, anche guardando l'elenco di una passata.
+  const { data: attivita } = await supabase
+    .from('catalogo_attivita')
+    .select('id, nome_attivita, tipo, prezzo_base, durata_mesi')
+    .eq('attivo', true)
+    .order('tipo')
+    .order('durata_mesi')
+    .order('nome_attivita')
+
   const { data: sociRaw } = await supabase
     .from('soci')
     .select(`
@@ -112,6 +122,8 @@ export default async function ListaSociPage({
         .map(f => ({ attivita: f.attivita, fine: f.fine as string }))
         .sort((a, b) => a.fine.localeCompare(b.fine))
 
+      const absStagioneInCorso = (s.abbonamenti_soci ?? []).filter(a => a.anno_sportivo === annoCorrente)
+
       const nuovoIscritto = !!s.data_registrazione && new Date(s.data_registrazione).getTime() >= sogliaNuovoIscritto
 
       return {
@@ -130,6 +142,17 @@ export default async function ListaSociPage({
         haCertificato: !!tess?.url_certificato_pdf,
         nuovoIscritto,
         presenteStagione: !!tess || absCorrenti.some(a => a.stato_pagamento === 'pagato' || a.stato_pagamento === 'da_saldare'),
+        perPagamento: {
+          tesserato: (s.tesseramenti_annuali ?? []).some(t => t.anno_sportivo === annoCorrente),
+          inAttesa: absStagioneInCorso.some(a => a.stato_pagamento === 'da_saldare'),
+          periodiPagati: absStagioneInCorso
+            .filter(a => a.stato_pagamento === 'pagato')
+            .map(a => ({
+              attivitaId: a.attivita_id,
+              tipo: unaAttivita(a)?.tipo ?? null,
+              fine: a.data_fine_validita,
+            })),
+        },
         // I campi che il gestore puo' correggere, tenuti a parte dal resto:
         // la tabella ne mostra alcuni, il modulo di correzione ne tocca altri,
         // e mescolarli renderebbe difficile capire quali finiscono dove.
@@ -198,7 +221,12 @@ export default async function ListaSociPage({
 
           <StagioneSelect stagioni={stagioniDisponibili} selezionata={stagioneSelezionata} />
 
-          <SociList soci={soci} decisioniPerSocio={decisioniPerSocio} />
+          <SociList
+            soci={soci}
+            decisioniPerSocio={decisioniPerSocio}
+            attivita={attivita ?? []}
+            annoSportivo={annoCorrente}
+          />
 
         </div>
       </main>

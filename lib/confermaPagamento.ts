@@ -216,7 +216,7 @@ export async function eseguiConfermaPagamento({
     .from('abbonamenti_soci')
     .select(`
       id, stato_pagamento, importo_tesseramento_uisp, metodo_pagamento, data_acquisto,
-      numero_ricevuta_riservato, inizio_scelto, data_inizio_validita, data_fine_validita,
+      numero_ricevuta_riservato, inizio_scelto, data_inizio_validita, data_fine_validita, inserito_il,
       catalogo_attivita(nome_attivita, prezzo_base, tipo),
       soci(id, nome, cognome, email, cf, minorenne, genitore_email)
     `)
@@ -400,6 +400,7 @@ export async function eseguiConfermaPagamento({
       dataInizio,
       dataFine,
       ricevutaPdf: Buffer.from(pdfBytes),
+      registratoDalGestore: ab.inserito_il != null,
     })
   })
 

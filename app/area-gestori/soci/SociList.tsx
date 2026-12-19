@@ -12,6 +12,7 @@ import { giorniAllaScadenza } from '@/lib/analisi'
 import { formattaGiorno } from '@/lib/abbonamento'
 import { quandoScade } from '@/lib/scadenzeFrequenza'
 import { ModificaSocio, type SocioDaCorreggere } from './ModificaSocio'
+import { RegistraPagamento, type AttivitaAListino, type SituazionePagamenti } from './RegistraPagamento'
 
 type Socio = {
   id: string
@@ -29,6 +30,7 @@ type Socio = {
   haCertificato: boolean
   nuovoIscritto: boolean
   daCorreggere: SocioDaCorreggere
+  perPagamento: SituazionePagamenti
 }
 
 function formatData(d: string | null) {
@@ -90,6 +92,8 @@ const INTESTAZIONI: { chiave: Colonna; testo: string }[] = [
 export function SociList({
   soci,
   decisioniPerSocio = {},
+  attivita,
+  annoSportivo,
 }: {
   soci: Socio[]
   /**
@@ -99,6 +103,9 @@ export function SociList({
    * di una persona non si ferma a fine agosto.
    */
   decisioniPerSocio?: Record<string, Decisione[]>
+  attivita: AttivitaAListino[]
+  /** La stagione in corso, non quella scelta per l'elenco: si paga solo questa. */
+  annoSportivo: string
 }) {
   const [aperto, setAperto] = useState<string | null>(null)
   const [colonna, setColonna] = useState<Colonna>('socio')
@@ -110,6 +117,7 @@ export function SociList({
   // Una riga per volta: due moduli di correzione aperti insieme sono due modi
   // di perdere quello che si stava scrivendo nell'altro.
   const [inCorrezione, setInCorrezione] = useState<string | null>(null)
+  const [inPagamento, setInPagamento] = useState<string | null>(null)
 
   const attivi = quantiFiltriAttivi(filtri)
   const cambia = (campo: keyof Filtri, valore: string) =>
@@ -134,6 +142,7 @@ export function SociList({
 
   const socioAperto = aperto ? soci.find(s => s.id === aperto) ?? null : null
   const socioInCorrezione = inCorrezione ? soci.find(s => s.id === inCorrezione) ?? null : null
+  const socioInPagamento = inPagamento ? soci.find(s => s.id === inPagamento) ?? null : null
   const storicoAperto = aperto ? decisioniPerSocio[aperto] ?? [] : []
 
   return (
@@ -338,7 +347,10 @@ export function SociList({
                           {storico.length > 0 && (
                             <button
                               type="button"
-                              onClick={() => setAperto(apertoQui ? null : s.id)}
+                              onClick={() => {
+                                setAperto(apertoQui ? null : s.id)
+                                setInPagamento(null)
+                              }}
                               aria-expanded={apertoQui}
                               className="block mt-1 text-[10px] font-semibold text-gray-500 hover:text-blue-700 transition-colors whitespace-nowrap"
                             >
@@ -350,11 +362,24 @@ export function SociList({
                             onClick={() => {
                               setInCorrezione(inCorrezione === s.id ? null : s.id)
                               setAperto(null)
+                              setInPagamento(null)
                             }}
                             aria-expanded={inCorrezione === s.id}
                             className="block mt-1 text-[10px] font-semibold text-gray-500 hover:text-blue-700 transition-colors whitespace-nowrap"
                           >
                             {inCorrezione === s.id ? '▾' : '▸'} Correggi i dati
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInPagamento(inPagamento === s.id ? null : s.id)
+                              setAperto(null)
+                              setInCorrezione(null)
+                            }}
+                            aria-expanded={inPagamento === s.id}
+                            className="block mt-1 text-[10px] font-semibold text-blue-700 hover:text-blue-900 transition-colors whitespace-nowrap"
+                          >
+                            {inPagamento === s.id ? '▾' : '▸'} Registra pagamento
                           </button>
                         </td>
 
@@ -451,9 +476,29 @@ export function SociList({
                 <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-3">
                   Correggi i dati — {socioInCorrezione.cognome} {socioInCorrezione.nome}
                 </p>
+                {/* La chiave azzera il modulo passando da un socio all'altro:
+                    senza, quello che si era scritto per il primo resterebbe
+                    nei campi del secondo. */}
                 <ModificaSocio
+                  key={socioInCorrezione.id}
                   socio={socioInCorrezione.daCorreggere}
                   onFatto={() => setInCorrezione(null)}
+                />
+              </div>
+            )}
+
+            {socioInPagamento && (
+              <div className="border-t border-gray-200 bg-gray-50 p-4 sm:p-5">
+                <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-3">
+                  Registra pagamento — {socioInPagamento.cognome} {socioInPagamento.nome}
+                </p>
+                <RegistraPagamento
+                  key={socioInPagamento.id}
+                  socioId={socioInPagamento.id}
+                  situazione={socioInPagamento.perPagamento}
+                  attivita={attivita}
+                  annoSportivo={annoSportivo}
+                  onChiudi={() => setInPagamento(null)}
                 />
               </div>
             )}

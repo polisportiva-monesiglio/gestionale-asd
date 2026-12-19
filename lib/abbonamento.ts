@@ -12,6 +12,9 @@ import { partiRomane } from '@/lib/dataRoma'
  */
 export type InizioScelto = 'mese_corrente' | 'mese_successivo'
 
+/** La quota annuale, in euro: si versa col primo pagamento della stagione. */
+export const QUOTA_TESSERAMENTO = 20
+
 export const INIZI: readonly InizioScelto[] = ['mese_corrente', 'mese_successivo']
 
 export function inizioValido(valore: unknown): valore is InizioScelto {
@@ -215,4 +218,27 @@ export function decorrenzeLibere(
     return p.dataInizio > coperturaFine
   }
   return { mese_corrente: libera('mese_corrente'), mese_successivo: libera('mese_successivo') }
+}
+
+/**
+ * Se un'attivita' si puo' ancora prendere, e altrimenti perche' no.
+ *
+ * Serve almeno una decorrenza che regga a tutti e due i controlli. La usano il
+ * modulo del socio e quello del gestore: i due elenchi devono spegnere le
+ * stesse voci.
+ */
+export function disponibilitaAttivita(
+  attivita: { id: string; tipo: string | null; durata_mesi: number | null },
+  annoSportivo: string,
+  pagati: readonly PeriodoPagato[],
+  adesso: Date = new Date()
+): 'si' | 'stagione' | 'coperto' {
+  const d = attivita.durata_mesi ?? 0
+  if (d < 1) return 'si'
+  const st = decorrenzeAmmesse(d, annoSportivo, adesso)
+  if (!st.mese_corrente && !st.mese_successivo) return 'stagione'
+  const lb = decorrenzeLibere(d, coperturaFinoAl(attivita, pagati), adesso)
+  return (st.mese_corrente && lb.mese_corrente) || (st.mese_successivo && lb.mese_successivo)
+    ? 'si'
+    : 'coperto'
 }

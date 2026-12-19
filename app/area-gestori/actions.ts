@@ -5,6 +5,9 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { notificaRichiestaRifiutata } from '@/lib/notifiche'
 import { eseguiConfermaPagamento } from '@/lib/confermaPagamento'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getAnnoSportivo } from '@/lib/stagione'
+import { preparaRichiesta, messaggioGiaInAttesa } from '@/lib/richiestaFrequenza'
 
 
 export type GestoreResult =
@@ -43,6 +46,94 @@ export async function confermaPagamento(
     abbonamentoId: abbonamentiId,
     operatore: { tipo: 'gestore', id: gestore.id, nome: gestore.nome ?? gestore.email ?? 'Gestore' },
   })
+}
+
+/**
+ * Registra un pagamento gia' ricevuto, senza che il socio mandi la richiesta.
+ *
+ * Non e' una strada diversa: crea la stessa riga che creerebbe il socio, con
+ * gli stessi controlli, e subito dopo la fa passare dalla stessa conferma. Se
+ * la conferma si interrompe, resta una normale richiesta in attesa e si
+ * riprova dalla Dashboard.
+ */
+export async function registraPagamento(
+  _prev: GestoreResult | null,
+  formData: FormData
+): Promise<GestoreResult> {
+  const supabase = await createClient()
+  const gestore = await getGestore(supabase)
+  if (!gestore) return { ok: false, error: 'Accesso non autorizzato.' }
+
+  const socioId = formData.get('socio_id') as string | null
+  if (!socioId) return { ok: false, error: 'Socio non indicato.' }
+
+  // Per il socio il metodo puo' mancare; qui i soldi sono gia' arrivati, e
+  // come sono arrivati finisce sulla ricevuta.
+  const metodo = (formData.get('metodo_pagamento') as string | null) || null
+  if (!metodo) return { ok: false, error: 'Indica come ha pagato.' }
+
+  // Senza tesseramento della stagione non c'e' un modulo firmato, e quello lo
+  // puo' firmare solo la persona: registrare i soldi non deve aggirarlo.
+  const { data: tesseramento, error: tessErr } = await supabase
+    .from('tesseramenti_annuali')
+    .select('id')
+    .eq('socio_id', socioId)
+    .eq('anno_sportivo', getAnnoSportivo())
+    .limit(1)
+
+  if (tessErr) return { ok: false, error: 'Non è stato possibile controllare il tesseramento. Riprova.' }
+  if (!tesseramento || tesseramento.length === 0) {
+    return { ok: false, error: 'Il socio non ha ancora il tesseramento di questa stagione: va prima rinnovato dal sito.' }
+  }
+
+  const esito = await preparaRichiesta({
+    db: supabase,
+    socioId,
+    attivitaId: formData.get('attivita_id') as string | null,
+    inizio: formData.get('inizio'),
+    metodo,
+    chi: 'gestore',
+  })
+  if (!esito.ok) return { ok: false, error: esito.error }
+
+  const nome = gestore.nome ?? gestore.email ?? 'Gestore'
+
+  // Il client di servizio, come per il socio: l'INSERT su questa tabella e'
+  // tolto a chiunque passi dal browser, gestori compresi.
+  const { data: creata, error } = await createAdminClient()
+    .from('abbonamenti_soci')
+    .insert({
+      ...esito.riga,
+      inserito_il: new Date().toISOString(),
+      inserito_da: gestore.id,
+      inserito_da_nome: nome,
+    })
+    .select('id')
+    .single()
+
+  if (error || !creata) {
+    if (error?.code === '23505') return { ok: false, error: messaggioGiaInAttesa('gestore') }
+    return { ok: false, error: `Registrazione fallita: ${error?.message ?? 'errore sconosciuto'}` }
+  }
+
+  const conferma = await eseguiConfermaPagamento({
+    db: supabase,
+    numera: (anno) => supabase.rpc('genera_numero_ricevuta', { p_anno: anno }),
+    abbonamentoId: creata.id,
+    operatore: { tipo: 'gestore', id: gestore.id, nome },
+  })
+
+  // Anche se la conferma non e' riuscita: la riga c'e', e le pagine devono
+  // mostrarla in attesa.
+  revalidatePath('/area-gestori', 'layout')
+
+  if (!conferma.ok) {
+    return {
+      ok: false,
+      error: `Pagamento inserito ma non confermato. ${conferma.error} Lo trovi in Dashboard fra le richieste in attesa: confermalo da lì.`,
+    }
+  }
+  return conferma
 }
 
 export async function aggiornaCodiceCassetta(

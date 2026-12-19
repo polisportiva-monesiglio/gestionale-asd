@@ -119,6 +119,8 @@ export async function notificaPagamentoConfermato(dati: {
   dataInizio?: string | null
   dataFine?: string | null
   ricevutaPdf?: Buffer
+  /** Il pagamento l'ha inserito un gestore: il socio non ha chiesto niente dal sito. */
+  registratoDalGestore?: boolean
 }): Promise<void> {
   // Genitore e socio possono avere lo stesso indirizzo: senza questo passaggio
   // arriverebbero due copie della stessa ricevuta.
@@ -145,6 +147,7 @@ export async function notificaPagamentoConfermato(dati: {
       ${voce('Totale', euro(totale))}
       ${voce('Metodo', dati.metodo)}
     </table>
+    ${dati.registratoDalGestore ? `<p style="font-size: 15px;">L'inserimento l'ha fatto la segreteria: dal sito non devi mandare nessuna richiesta. Se qualcosa non corrisponde a quello che hai pagato, avvisaci.</p>` : ''}
     <p style="font-size: 14px;"><a href="${SITO}/area-socio" style="color: #b89f21;">Vai alla tua area personale</a></p>
   `
 

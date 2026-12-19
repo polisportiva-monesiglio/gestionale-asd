@@ -42,6 +42,10 @@ export type Decisione = {
   numeroRicevuta: string | null
   motivoRifiuto: string | null
   richiestaIl: string | null
+  /** Vero se il pagamento l'ha registrato un gestore, senza richiesta del socio. */
+  inseritaDalGestore: boolean
+  /** Chi l'ha inserita: di solito chi ha anche confermato, ma non sempre. */
+  inseritaDa: string | null
 }
 
 type Cliente = { from: (tabella: string) => any }
@@ -67,6 +71,7 @@ export async function leggiDecisioni(
     .select(`
       id, socio_id, anno_sportivo, stato_pagamento, data_acquisto,
       importo_tesseramento_uisp, motivo_rifiuto, rifiutato_il, rifiutato_da_nome,
+      inserito_il, inserito_da_nome,
       catalogo_attivita(nome_attivita, prezzo_base),
       soci(id, nome, cognome),
       pagamenti_ricevute(operatore, confermato_il, data_incasso, numero_ricevuta, importo_pagato)
@@ -122,6 +127,8 @@ export async function leggiDecisioni(
       numeroRicevuta: rifiutata ? null : (ricevuta?.numero_ricevuta ?? null),
       motivoRifiuto: rifiutata ? (r.motivo_rifiuto ?? null) : null,
       richiestaIl: r.data_acquisto ?? null,
+      inseritaDalGestore: r.inserito_il != null,
+      inseritaDa: r.inserito_da_nome ?? null,
     }
   })
 

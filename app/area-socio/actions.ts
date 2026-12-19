@@ -6,16 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getAnnoSportivo } from '@/lib/stagione'
 import { revalidatePath } from 'next/cache'
 import { notificaNuovaRichiesta, notificaRichiestaCorsoAiTecnici } from '@/lib/notifiche'
-import {
-  periodoAbbonamento,
-  inizioValido,
-  decorrenzeAmmesse,
-  decorrenzeLibere,
-  coperturaFinoAl,
-  formattaGiorno,
-  type PeriodoPagato,
-} from '@/lib/abbonamento'
-import { metodoAccettabile } from '@/lib/pagamenti'
+import { preparaRichiesta, messaggioGiaInAttesa } from '@/lib/richiestaFrequenza'
 import { riconosciCertificato } from '@/lib/certificatoFile'
 
 export type ActionResult = { ok: true } | { ok: false; error: string }
@@ -201,130 +192,29 @@ export async function richiestaAbbonamento(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { ok: false, error: 'Sessione scaduta. Effettua di nuovo il login.' }
 
-  const attivitaId = formData.get('attivita_id') as string | null
   const note = (formData.get('note') as string | null) || null
   const metodoPagamento = (formData.get('metodo_pagamento') as string | null) || null
-  if (!attivitaId) return { ok: false, error: "Seleziona un'attività." }
 
-  // Il metodo arrivava dal modulo e finiva in tabella senza che nessuno lo
-  // guardasse: togliere un bottone nascondeva la scelta a chi usa il sito, non
-  // a chi manda la richiesta a mano. Il `CHECK` in tabella non basta a
-  // sostituire questo controllo, perche' continua ad ammettere 'carta' per le
-  // tre righe che ce l'hanno gia' scritta.
-  if (metodoPagamento !== null && !metodoAccettabile(metodoPagamento)) {
-    return { ok: false, error: 'Scegli un metodo di pagamento fra quelli proposti.' }
-  }
+  const socio = await socioDellUtente(supabase, user.id, formData.get('socio_id') as string | null)
+  if ('errore' in socio) return { ok: false, error: socio.errore }
 
-  // La chiave esterna garantisce che l'attività esista, non che sia ancora in
-  // vendita. Senza questo controllo, chi rimanda l'identificativo di
-  // un'attività ritirata ottiene il listino vecchio: la ricevuta verrebbe poi
-  // emessa su quel prezzo, perché la conferma legge prezzo_base dalla riga
-  // collegata senza ricontrollare nulla.
-  const { data: attivita } = await supabase
-    .from('catalogo_attivita')
-    .select('id, nome_attivita, prezzo_base, durata_mesi, tipo')
-    .eq('id', attivitaId)
-    .eq('attivo', true)
-    .maybeSingle()
+  // Listino, stagione, giorni gia' coperti, richiesta gia' in attesa e quota di
+  // tesseramento: le stesse regole valgono quando il pagamento lo registra un
+  // gestore, quindi stanno in `lib/richiestaFrequenza.ts`.
+  const esito = await preparaRichiesta({
+    db: supabase,
+    socioId: socio.id,
+    attivitaId: formData.get('attivita_id') as string | null,
+    inizio: formData.get('inizio'),
+    metodo: metodoPagamento,
+    chi: 'socio',
+  })
+  if (!esito.ok) return { ok: false, error: esito.error }
 
-  if (!attivita) {
-    return { ok: false, error: "Questa attività non è più disponibile. Ricarica la pagina e scegli fra quelle a listino." }
-  }
-
-  // Da quando parte l'abbonamento lo decide il socio, non piu' una soglia nel
-  // mese. Le date le calcola il server: se le mandasse il browser, basterebbe
-  // cambiarle per farsi dare mesi che non si sono pagati.
-  const annoSportivo = getAnnoSportivo()
-  const durata = Number(attivita.durata_mesi ?? 0)
-  const inizioRichiesto = formData.get('inizio')
-  let periodo: { dataInizio: string; dataFine: string } | null = null
-  let inizioScelto: string | null = null
-
-  if (durata >= 1) {
-    if (!inizioValido(inizioRichiesto)) {
-      return { ok: false, error: 'Scegli da quando vuoi far partire il periodo di frequenza.' }
-    }
-
-    // Il modulo disattiva le decorrenze che sforerebbero nella stagione dopo,
-    // ma un campo disabilitato nel browser non e' un controllo: chi chiama
-    // l'azione a mano lo ignora. Qui si rifa' la stessa verifica, ed e'
-    // questa che conta.
-    if (!decorrenzeAmmesse(durata, annoSportivo)[inizioRichiesto]) {
-      return {
-        ok: false,
-        error: `Questo periodo di frequenza finirebbe oltre la stagione ${annoSportivo}. Scegli una decorrenza diversa o una durata più breve.`,
-      }
-    }
-
-    inizioScelto = inizioRichiesto
-    periodo = periodoAbbonamento(inizioRichiesto, durata)
-  }
-
-  const esito = await socioDellUtente(supabase, user.id, formData.get('socio_id') as string | null)
-  if ('errore' in esito) return { ok: false, error: esito.errore }
-  const socio = esito
-
-  // Non si ripagano giorni gia' coperti. Il modulo spegne le decorrenze che lo
-  // farebbero, ma come per la stagione e' questo il controllo che conta: il
-  // 29 settembre 2026 una socia pagata fino al 30 ha chiesto "dal mese in
-  // corso" ed e' stata confermata, pagando due volte gli stessi due giorni.
-  if (durata >= 1 && inizioValido(inizioRichiesto)) {
-    const { data: pagatiRaw, error: pagatiErr } = await supabase
-      .from('abbonamenti_soci')
-      .select('attivita_id, data_fine_validita, catalogo_attivita(tipo)')
-      .eq('socio_id', socio.id)
-      .eq('anno_sportivo', annoSportivo)
-      .eq('stato_pagamento', 'pagato')
-
-    if (pagatiErr) {
-      return { ok: false, error: 'Non è stato possibile controllare i periodi già pagati. Riprova.' }
-    }
-
-    type RigaPagata = {
-      attivita_id: string | null
-      data_fine_validita: string | null
-      catalogo_attivita: { tipo: string | null } | { tipo: string | null }[] | null
-    }
-    const pagati: PeriodoPagato[] = ((pagatiRaw ?? []) as unknown as RigaPagata[]).map(r => {
-      const c = Array.isArray(r.catalogo_attivita) ? r.catalogo_attivita[0] : r.catalogo_attivita
-      return { attivitaId: r.attivita_id, tipo: c?.tipo ?? null, fine: r.data_fine_validita }
-    })
-    const copertura = coperturaFinoAl({ id: attivita.id, tipo: attivita.tipo ?? null }, pagati)
-
-    if (!decorrenzeLibere(durata, copertura)[inizioRichiesto]) {
-      return {
-        ok: false,
-        error: `Hai già pagato fino al ${formattaGiorno(copertura)}: con questa decorrenza pagheresti due volte gli stessi giorni. Scegli una decorrenza che parta dopo quella data.`,
-      }
-    }
-  }
-
-  // Blocco "soft" lato applicazione (UX immediata); il blocco reale e
-  // atomico è il vincolo UNIQUE parziale su (socio_id, anno_sportivo)
-  // WHERE stato_pagamento = 'da_saldare' — evita richieste duplicate e
-  // doppio addebito UISP anche in caso di richieste quasi simultanee.
-  const { data: pending } = await supabase
-    .from('abbonamenti_soci')
-    .select('id')
-    .eq('socio_id', socio.id)
-    .eq('anno_sportivo', annoSportivo)
-    .eq('stato_pagamento', 'da_saldare')
-    .maybeSingle()
-
-  if (pending) {
-    return { ok: false, error: 'Hai già una richiesta in attesa di conferma per questa stagione.' }
-  }
-
-  // UISP: €20 se primo pagamento della stagione
-  const { data: giaPagato } = await supabase
-    .from('abbonamenti_soci')
-    .select('id')
-    .eq('socio_id', socio.id)
-    .eq('anno_sportivo', annoSportivo)
-    .eq('stato_pagamento', 'pagato')
-    .limit(1)
-
-  const uispFee = giaPagato && giaPagato.length > 0 ? 0 : 20
+  const { attivita, periodo, riga } = esito
+  const annoSportivo = riga.anno_sportivo
+  const uispFee = riga.importo_tesseramento_uisp
+  const inizioScelto = riga.inizio_scelto
 
   // La riga la scrive il client di servizio, non quello del socio.
   //
@@ -343,22 +233,11 @@ export async function richiestaAbbonamento(
   const admin = createAdminClient()
   const { error } = await admin
     .from('abbonamenti_soci')
-    .insert({
-      socio_id: socio.id,
-      attivita_id: attivitaId,
-      anno_sportivo: annoSportivo,
-      stato_pagamento: 'da_saldare',
-      importo_tesseramento_uisp: uispFee,
-      note_socio: note,
-      metodo_pagamento: metodoPagamento,
-      inizio_scelto: inizioScelto,
-      data_inizio_validita: periodo?.dataInizio ?? null,
-      data_fine_validita: periodo?.dataFine ?? null,
-    })
+    .insert({ ...riga, note_socio: note })
 
   if (error) {
     if (error.code === '23505') {
-      return { ok: false, error: 'Hai già una richiesta in attesa di conferma per questa stagione.' }
+      return { ok: false, error: messaggioGiaInAttesa('socio') }
     }
     return { ok: false, error: `Richiesta fallita: ${error.message}` }
   }
