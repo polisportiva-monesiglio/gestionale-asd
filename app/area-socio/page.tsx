@@ -40,6 +40,10 @@ export default async function AreaSocioPage({
   const socio: SocioDaRinnovare | null = elenco.find(s => s.id === idRichiesto) ?? elenco[0] ?? null
 
   const annoSportivo = getAnnoSportivo()
+  const oggiRoma = (() => {
+    const { anno, mese, giorno } = partiRomane(new Date())
+    return `${anno}-${String(mese).padStart(2, '0')}-${String(giorno).padStart(2, '0')}`
+  })()
 
   const [
     { data: tesseramento },
@@ -47,6 +51,7 @@ export default async function AreaSocioPage({
     { data: attivita },
     { data: storicoCertificati },
     { data: codiceCassetta },
+    { data: periodiInCorso },
   ] = await Promise.all([
     supabase
       .from('tesseramenti_annuali')
@@ -84,6 +89,15 @@ export default async function AreaSocioPage({
       .select('valore, aggiornato_il')
       .eq('chiave', 'codice_cassetta')
       .maybeSingle(),
+    // I giorni gia' pagati da oggi in poi, di qualunque stagione: fra il 15 e
+    // il 31 agosto il periodo in corso e' della stagione precedente, e filtrando
+    // sulla nuova il modulo proponeva di ripagare gli stessi giorni.
+    supabase
+      .from('abbonamenti_soci')
+      .select('attivita_id, data_fine_validita, catalogo_attivita(tipo)')
+      .eq('socio_id', socio?.id ?? '')
+      .eq('stato_pagamento', 'pagato')
+      .gte('data_fine_validita', oggiRoma),
   ])
 
   // URL firmato per il certificato corrente (valido 1h)
@@ -110,11 +124,16 @@ export default async function AreaSocioPage({
   // URL firmati per lo storico caricamenti (esclude quello già mostrato come "corrente")
   const storicoCertificatiConUrl = await Promise.all(
     (storicoCertificati ?? [])
-      .filter(c => c.url_certificato_pdf !== tesseramento?.url_certificato_pdf)
+      .filter(c => !c.url_certificato_pdf || c.url_certificato_pdf !== tesseramento?.url_certificato_pdf)
       .map(async c => {
-        const { data } = await supabase.storage
-          .from('certificati-medici')
-          .createSignedUrl(c.url_certificato_pdf, 3600)
+        // Senza percorso il file e' stato cancellato a fine termine: la riga
+        // resta nell'elenco, senza collegamento. `createSignedUrl(null)`
+        // solleva un'eccezione, e portava giu' l'intera pagina.
+        const { data } = c.url_certificato_pdf
+          ? await supabase.storage
+              .from('certificati-medici')
+              .createSignedUrl(c.url_certificato_pdf, 3600)
+          : { data: null }
         return {
           id: c.id,
           dataScadenza: c.data_scadenza_certificato,
@@ -179,14 +198,20 @@ export default async function AreaSocioPage({
     }
   })
 
+  type RawInCorso = {
+    attivita_id: string | null
+    data_fine_validita: string | null
+    catalogo_attivita: { tipo: string | null }[] | { tipo: string | null } | null
+  }
+  const periodiPagati = ((periodiInCorso ?? []) as unknown as RawInCorso[]).map(p => {
+    const c = Array.isArray(p.catalogo_attivita) ? p.catalogo_attivita[0] : p.catalogo_attivita
+    return { attivitaId: p.attivita_id, tipo: c?.tipo ?? null, fine: p.data_fine_validita }
+  })
+
   // Senza il tesseramento della stagione in corso non si e' soci per quest'anno:
   // e' il rinnovo, non una seconda iscrizione. L'anagrafica resta quella, si
   // rifanno le dichiarazioni dell'anno e si rifirma.
   const deveRinnovare = socio !== null && !tesseramento
-  const oggiRoma = (() => {
-    const { anno, mese, giorno } = partiRomane(new Date())
-    return `${anno}-${String(mese).padStart(2, '0')}-${String(giorno).padStart(2, '0')}`
-  })()
   const certificatoRiusabile =
     deveRinnovare && socio ? await certificatoAncoraValido(socio.id, oggiRoma) : null
 
@@ -299,6 +324,7 @@ export default async function AreaSocioPage({
               certificatoUrl={certificatoUrl}
               storicoCertificati={storicoCertificatiConUrl}
               abbonamenti={abbonamentiFlattenati}
+              periodiPagati={periodiPagati}
               attivita={attivita ?? []}
               hasPending={hasPending}
               uispApplicabile={uispApplicabile}

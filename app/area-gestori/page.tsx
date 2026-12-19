@@ -185,6 +185,34 @@ export default async function AreaGestoriPage() {
 
   const pagati = abbonamenti.filter(a => a.stato === 'pagato')
 
+  type RawRecente = {
+    id: string
+    socio_id: string
+    attivita_id: string | null
+    data_fine_validita: string | null
+    avvisato_rinnovo_il: string | null
+    avvisato_rinnovo_da_nome: string | null
+    catalogo_attivita: { nome_attivita: string; tipo: string | null }[] | { nome_attivita: string; tipo: string | null } | null
+    soci: DatiSocio[] | DatiSocio | null
+  }
+
+  const recenti = ((recentiRaw ?? []) as unknown as RawRecente[]).map(r => {
+    const att = Array.isArray(r.catalogo_attivita) ? r.catalogo_attivita[0] : r.catalogo_attivita
+    const s = Array.isArray(r.soci) ? r.soci[0] : r.soci
+    return {
+      id: r.id,
+      socioId: r.socio_id,
+      attivitaId: r.attivita_id,
+      tipo: att?.tipo ?? null,
+      fine: r.data_fine_validita,
+      attivita: att?.nome_attivita ?? 'Periodo di frequenza',
+      socio: s ?? null,
+      nomeSocio: s ? `${s.cognome ?? ''} ${s.nome ?? ''}`.trim() : 'Socio non trovato',
+      avvisatoIl: r.avvisato_rinnovo_il,
+      avvisatoDa: r.avvisato_rinnovo_da_nome,
+    }
+  })
+
   // Se la richiesta ripaga giorni gia' coperti. Il 29 settembre 2026 una
   // richiesta cosi' e' stata confermata senza che niente lo facesse notare:
   // il socio aveva scelto "dal mese in corso" pensando al mese dopo. Il sito
@@ -194,7 +222,9 @@ export default async function AreaGestoriPage() {
     const copertura = r.attivitaId
       ? coperturaFinoAl(
           { id: r.attivitaId, tipo: r.tipo },
-          pagati
+          // Anche i periodi recenti delle altre stagioni: ad agosto il doppio
+          // pagamento sta a cavallo fra la vecchia e la nuova.
+          [...pagati, ...recenti]
             .filter(p => p.socioId === r.socioId)
             .map(p => ({ attivitaId: p.attivitaId, tipo: p.tipo, fine: p.fine }))
         )
@@ -224,34 +254,6 @@ export default async function AreaGestoriPage() {
      una fine piu' avanti e non compare. Restano quelli che finiscono entro
      una settimana e quelli finiti da meno di un mese senza un periodo dopo —
      cioe' quelli a cui va detto. Vedi `lib/scadenzeFrequenza.ts`. */
-
-  type RawRecente = {
-    id: string
-    socio_id: string
-    attivita_id: string | null
-    data_fine_validita: string | null
-    avvisato_rinnovo_il: string | null
-    avvisato_rinnovo_da_nome: string | null
-    catalogo_attivita: { nome_attivita: string; tipo: string | null }[] | { nome_attivita: string; tipo: string | null } | null
-    soci: DatiSocio[] | DatiSocio | null
-  }
-
-  const recenti = ((recentiRaw ?? []) as unknown as RawRecente[]).map(r => {
-    const att = Array.isArray(r.catalogo_attivita) ? r.catalogo_attivita[0] : r.catalogo_attivita
-    const s = Array.isArray(r.soci) ? r.soci[0] : r.soci
-    return {
-      id: r.id,
-      socioId: r.socio_id,
-      attivitaId: r.attivita_id,
-      tipo: att?.tipo ?? null,
-      fine: r.data_fine_validita,
-      attivita: att?.nome_attivita ?? 'Periodo di frequenza',
-      socio: s ?? null,
-      nomeSocio: s ? `${s.cognome ?? ''} ${s.nome ?? ''}`.trim() : 'Socio non trovato',
-      avvisatoIl: r.avvisato_rinnovo_il,
-      avvisatoDa: r.avvisato_rinnovo_da_nome,
-    }
-  })
 
   // Chi ha gia' una richiesta di rinnovo in attesa non va inseguito: va
   // confermato, e lo si fa nel riquadro delle richieste.

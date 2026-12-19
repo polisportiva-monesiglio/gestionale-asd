@@ -4,7 +4,7 @@ import { useState } from 'react'
 import UploadCertificatoForm from './UploadCertificatoForm'
 import RichiestaAbbonamentoForm from './RichiestaAbbonamentoForm'
 import { IstruzioniPagamento } from './IstruzioniPagamento'
-import { etichettaInizio, formattaGiorno } from '@/lib/abbonamento'
+import { etichettaInizio, formattaGiorno, type PeriodoPagato } from '@/lib/abbonamento'
 import { quandoLeggibile } from '@/lib/storicoDecisioni'
 
 export type AbbonamentoFlat = {
@@ -57,6 +57,8 @@ type Props = {
   certificatoUrl: string | null
   storicoCertificati: StoricoCertificato[]
   abbonamenti: AbbonamentoFlat[]
+  /** I giorni gia' pagati da oggi in poi, anche della stagione precedente. */
+  periodiPagati: PeriodoPagato[]
   attivita: AttivitaOption[]
   hasPending: boolean
   uispApplicabile: boolean
@@ -82,6 +84,7 @@ export default function AreaSocioTabs({
   certificatoUrl,
   storicoCertificati,
   abbonamenti,
+  periodiPagati,
   attivita,
   hasPending,
   uispApplicabile,
@@ -310,9 +313,7 @@ export default function AreaSocioTabs({
                     attivita={attivita}
                     uispApplicabile={uispApplicabile}
                     annoSportivo={annoSportivo}
-                    periodiPagati={abbonamenti
-                      .filter(a => a.stato_pagamento === 'pagato')
-                      .map(a => ({ attivitaId: a.attivita_id, tipo: a.tipo, fine: a.data_fine_validita }))}
+                    periodiPagati={periodiPagati}
                   />
                 </div>
               ) : (

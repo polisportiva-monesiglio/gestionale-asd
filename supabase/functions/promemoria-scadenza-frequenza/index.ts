@@ -64,7 +64,8 @@ async function inviaEmail(chiave: string, a: string[], oggetto: string, html: st
   }
 }
 
-function corpoEmail(nome: string, attivita: string, scadenza: string, giorni: number): string {
+/** `stagioneNuova`: valorizzata se il nuovo periodo e' di un'altra stagione, e va rinnovato il tesseramento. */
+function corpoEmail(nome: string, attivita: string, scadenza: string, giorni: number, stagioneNuova: string | null): string {
   const quando = giorni === 1 ? 'domani' : `fra ${giorni} giorni`
   return `
     <div style="font-family: Arial, Helvetica, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #eee; border-radius: 10px; color: #111827;">
@@ -80,6 +81,11 @@ function corpoEmail(nome: string, attivita: string, scadenza: string, giorni: nu
         personale e pagarlo a un consigliere. Facendolo in questi giorni non resti scoperto
         nemmeno un giorno.
       </p>
+${stagioneNuova ? `
+      <p style="font-size: 15px;">
+        È cominciata la stagione ${testoSicuroHtml(stagioneNuova)}: se non l'hai ancora fatto, prima del nuovo
+        periodo rinnova il tesseramento, sempre dalla tua area personale.
+      </p>` : ''}
       <p style="font-size: 15px;">Se invece non intendi rinnovare, non devi fare nulla.</p>
       <p style="font-size: 14px;"><a href="https://www.polisportiva-monesiglio.it/area-socio" style="color: #b89f21;">Vai alla tua area personale</a></p>
       <p style="margin-top: 28px; font-size: 11px; color: #9ca3af; border-top: 1px solid #eee; padding-top: 12px;">
@@ -133,17 +139,20 @@ Deno.serve(async (req: Request) => {
   const limiteIso = limite.toISOString().split('T')[0]
   const annoSportivo = getAnnoSportivo(oggi)
 
+  // Senza filtro di stagione: la nuova comincia il 15 agosto, e i periodi che
+  // finiscono il 31 sono quasi tutti della precedente. Filtrando sulla nuova
+  // nessuno di loro riceveva l'avviso. Bastano le date.
+  //
   // Solo i periodi pagati: uno ancora da confermare non è una frequenza che
   // scade, è una richiesta in attesa, e chi l'ha fatta non capirebbe un
   // promemoria per qualcosa che non ha ancora.
   const { data: abbonamenti, error } = await supabase
     .from('abbonamenti_soci')
     .select(`
-      id, socio_id, data_fine_validita,
+      id, socio_id, anno_sportivo, data_fine_validita,
       catalogo_attivita(nome_attivita),
       soci(nome, email, minorenne, genitore_email)
     `)
-    .eq('anno_sportivo', annoSportivo)
     .eq('stato_pagamento', 'pagato')
     .gte('data_fine_validita', oggiIso)
     .lte('data_fine_validita', limiteIso)
@@ -221,7 +230,7 @@ Deno.serve(async (req: Request) => {
           giorni === 1
             ? 'Il tuo periodo di frequenza finisce domani'
             : `Il tuo periodo di frequenza finisce fra ${giorni} giorni`,
-          corpoEmail(socio?.nome ?? 'Socio', nomeAttivita, scadenzaIt, giorni)
+          corpoEmail(socio?.nome ?? 'Socio', nomeAttivita, scadenzaIt, giorni, a.anno_sportivo !== annoSportivo ? annoSportivo : null)
         )
         canali.email = 'inviato'
         emailOk = true

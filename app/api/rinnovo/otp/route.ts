@@ -47,6 +47,13 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    // L'email del socio e' quella con cui entrera': per un maggiorenne la prova
+    // il codice stesso, per un minorenne il codice va al genitore e un
+    // indirizzo scritto male lo lascerebbe fuori.
+    if (dati.email !== '' && !emailPlausibile(dati.email)) {
+      return NextResponse.json({ error: "L'indirizzo email del socio non è valido." }, { status: 400 })
+    }
+
     const esito = await inviaCodiceFirma({
       email: firmatario.email,
       nome: firmatario.nome,

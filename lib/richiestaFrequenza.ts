@@ -128,15 +128,16 @@ export async function preparaRichiesta({
     periodo = periodoAbbonamento(inizio, durata)
   }
 
-  // I pagati della stagione servono a due cose: non ripagare giorni gia'
-  // coperti, e sapere se la quota di tesseramento e' gia' stata versata. Se la
+  // I periodi pagati servono a due cose: non ripagare giorni gia' coperti, e
+  // sapere se la quota di tesseramento e' gia' stata versata. Per la prima
+  // contano quelli di tutte le stagioni — fra il 15 e il 31 agosto il periodo in
+  // corso e' di quella precedente — per la seconda solo questa. Se la
   // lettura fallisce ci si ferma: proseguire vorrebbe dire chiedere di nuovo
   // 20 euro a chi li ha gia' dati.
   const { data: pagatiRaw, error: pagatiErr } = await db
     .from('abbonamenti_soci')
-    .select('attivita_id, data_fine_validita, catalogo_attivita(tipo)')
+    .select('attivita_id, anno_sportivo, data_fine_validita, catalogo_attivita(tipo)')
     .eq('socio_id', socioId)
-    .eq('anno_sportivo', annoSportivo)
     .eq('stato_pagamento', 'pagato')
 
   if (pagatiErr) {
@@ -145,10 +146,13 @@ export async function preparaRichiesta({
 
   type RigaPagata = {
     attivita_id: string | null
+    anno_sportivo: string | null
     data_fine_validita: string | null
     catalogo_attivita: { tipo: string | null } | { tipo: string | null }[] | null
   }
-  const pagati: PeriodoPagato[] = ((pagatiRaw ?? []) as unknown as RigaPagata[]).map(r => {
+  const righePagate = (pagatiRaw ?? []) as unknown as RigaPagata[]
+  const quotaVersata = righePagate.some(r => r.anno_sportivo === annoSportivo)
+  const pagati: PeriodoPagato[] = righePagate.map(r => {
     const c = Array.isArray(r.catalogo_attivita) ? r.catalogo_attivita[0] : r.catalogo_attivita
     return { attivitaId: r.attivita_id, tipo: c?.tipo ?? null, fine: r.data_fine_validita }
   })
@@ -193,7 +197,7 @@ export async function preparaRichiesta({
       anno_sportivo: annoSportivo,
       stato_pagamento: 'da_saldare',
       // La quota si versa col primo pagamento della stagione.
-      importo_tesseramento_uisp: pagati.length > 0 ? 0 : QUOTA_TESSERAMENTO,
+      importo_tesseramento_uisp: quotaVersata ? 0 : QUOTA_TESSERAMENTO,
       metodo_pagamento: metodo,
       inizio_scelto: inizioScelto,
       data_inizio_validita: periodo?.dataInizio ?? null,

@@ -31,6 +31,8 @@ export type AttivitaAListino = {
 export type SituazionePagamenti = {
   tesserato: boolean
   inAttesa: boolean
+  /** La quota annuale di questa stagione: si versa col primo pagamento. */
+  quotaVersata: boolean
   periodiPagati: PeriodoPagato[]
 }
 
@@ -122,7 +124,7 @@ export function RegistraPagamento({
     )
   }
 
-  const { periodiPagati } = situazione
+  const { periodiPagati, quotaVersata } = situazione
   const scelta = attivita.find(a => a.id === attivitaId)
   const durata = scelta?.durata_mesi ?? 0
   const conPeriodo = durata >= 1
@@ -131,7 +133,7 @@ export function RegistraPagamento({
   const libere = decorrenzeLibere(durata, copertura)
   const periodo = conPeriodo && inizio ? periodoAbbonamento(inizio, durata) : null
 
-  const quota = periodiPagati.length === 0 ? QUOTA_TESSERAMENTO : 0
+  const quota = quotaVersata ? 0 : QUOTA_TESSERAMENTO
   const prezzo = Number(scelta?.prezzo_base ?? 0)
   const pronto = !!scelta && (!conPeriodo || !!inizio)
 

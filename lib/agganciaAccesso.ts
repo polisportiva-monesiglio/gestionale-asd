@@ -13,8 +13,9 @@ import type { createClient } from '@/lib/supabase/server'
  *
  * L'aggancio lo fanno tre funzioni del database, chiamate con la sessione
  * appena creata: l'indirizzo lo leggono dal token di chi si è autenticato, non
- * da un parametro, scrivono soltanto `user_id` e solo dove è ancora vuoto,
- * quindi una riga già di qualcun altro non si può rubare.
+ * da un parametro, e scrivono soltanto `user_id`. Gestori e tecnici si
+ * agganciano solo se la riga è ancora libera; la scheda di un socio segue
+ * invece il suo indirizzo, perché al rinnovo o con una correzione può cambiare.
  */
 export type EsitoAccesso = { destinazione: string }
 

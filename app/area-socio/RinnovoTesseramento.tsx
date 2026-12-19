@@ -221,6 +221,10 @@ export default function RinnovoTesseramento({ socio, annoSportivo, certificatoVa
     </div>
   )
 
+  // L'indirizzo del socio e' anche quello con cui si entra.
+  const emailNuova = modifiche.email.trim().toLowerCase()
+  const cambiaEmail = emailNuova !== '' && emailNuova !== (socio.email ?? '').trim().toLowerCase()
+
   const casella = (
     chiave: keyof typeof consensi,
     titolo: string,
@@ -272,6 +276,12 @@ export default function RinnovoTesseramento({ socio, annoSportivo, certificatoVa
           {campo('Telefono', 'telefono', 'tel')}
           {campo('Email', 'email', 'email')}
         </div>
+        {cambiaEmail && (
+          <p className="text-xs text-yellow-800 bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 mt-2 leading-relaxed">
+            Dopo il rinnovo entrerai nell&apos;area personale con <strong>{emailNuova}</strong>, non più con
+            l&apos;indirizzo di prima: controlla che sia scritto bene.
+          </p>
+        )}
       </div>
 
       {minorenne && (

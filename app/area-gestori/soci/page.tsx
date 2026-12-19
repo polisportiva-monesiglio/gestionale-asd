@@ -164,7 +164,10 @@ export default async function ListaSociPage({
         perPagamento: {
           tesserato: (s.tesseramenti_annuali ?? []).some(t => t.anno_sportivo === annoCorrente),
           inAttesa: absStagioneInCorso.some(a => a.stato_pagamento === 'da_saldare'),
-          periodiPagati: absStagioneInCorso
+          quotaVersata: absStagioneInCorso.some(a => a.stato_pagamento === 'pagato'),
+          // Di tutte le stagioni: fra il 15 e il 31 agosto i giorni gia'
+          // pagati stanno in quella precedente.
+          periodiPagati: (s.abbonamenti_soci ?? [])
             .filter(a => a.stato_pagamento === 'pagato')
             .map(a => ({
               attivitaId: a.attivita_id,
