@@ -20,7 +20,9 @@ export type PermessoRicordato = { file: File; percorso: string; token: string } 
 
 export async function permessoDiCaricare(
   file: File,
-  memoria: { current: PermessoRicordato }
+  memoria: { current: PermessoRicordato },
+  /** Vero per iscrizione e rinnovo, dove il file accompagna un modulo da firmare. */
+  perFirma = false
 ): Promise<{ percorso: string; token: string }> {
   if (memoria.current && memoria.current.file === file) {
     return { percorso: memoria.current.percorso, token: memoria.current.token }
@@ -34,7 +36,7 @@ export async function permessoDiCaricare(
     // Il tipo dichiarato dal browser serve da ripiego quando il nome del file
     // non porta un'estensione riconoscibile: capita con gli allegati salvati da
     // certe app di messaggistica, che arrivano chiamati solo «certificato».
-    body: JSON.stringify({ estensione, tipo: file.type }),
+    body: JSON.stringify({ estensione, tipo: file.type, perFirma }),
   })
 
   const rilascio = await risposta.json()

@@ -35,7 +35,32 @@ export async function verificaOtp(params: {
     return { valido: false, errore: 'Configurazione del server incompleta', stato: 500 }
   }
 
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex')
+  // Buffer.from non lancia sul base64 malformato: scarta quello che non capisce.
+  const parti = Buffer.from(token, 'base64').toString('utf-8').split(':')
+  if (parti.length !== 4) return { valido: false, errore: 'Token non valido', stato: 400 }
+
+  const [tokenEmail, scadenzaStr, firmaAttesa, datiHashToken] = parti
+  const scadenza = Number(scadenzaStr)
+
+  if (tokenEmail !== email || !Number.isFinite(scadenza)) {
+    return { valido: false, errore: 'Token non valido', stato: 400 }
+  }
+  if (Date.now() > scadenza) {
+    return { valido: false, errore: 'Il codice OTP è scaduto. Richiedine uno nuovo.', stato: 400 }
+  }
+
+  // L'identità del codice, su cui si contano i tentativi e si segna l'uso.
+  //
+  // Si calcola sul contenuto e non sul testo del token: lo stesso token si può
+  // scrivere in infiniti modi — spazi in mezzo al base64, zeri davanti alla
+  // scadenza, maiuscole nell'impronta — e fino al 19 dicembre 2026 ogni grafia
+  // era un contatore nuovo, quindi tentativi senza limite e un codice già speso
+  // che tornava buono. Questi tre valori invece sono quelli che entrano
+  // nell'HMAC qui sotto: cambiarne uno invalida la firma.
+  const tokenHash = crypto
+    .createHash('sha256')
+    .update(`${email}:${scadenza}:${datiHashToken}`)
+    .digest('hex')
 
   // Tetto ai tentativi per token: senza, le sei cifre si esauriscono a forza bruta.
   //
@@ -58,26 +83,6 @@ export async function verificaOtp(params: {
       errore: 'Troppi tentativi falliti. Richiedi un nuovo codice OTP.',
       stato: 429,
     }
-  }
-
-  let decoded: string
-  try {
-    decoded = Buffer.from(token, 'base64').toString('utf-8')
-  } catch {
-    return { valido: false, errore: 'Token non valido', stato: 400 }
-  }
-
-  const parti = decoded.split(':')
-  if (parti.length !== 4) return { valido: false, errore: 'Token non valido', stato: 400 }
-
-  const [tokenEmail, scadenzaStr, firmaAttesa, datiHashToken] = parti
-  const scadenza = Number(scadenzaStr)
-
-  if (tokenEmail !== email || !Number.isFinite(scadenza)) {
-    return { valido: false, errore: 'Token non valido', stato: 400 }
-  }
-  if (Date.now() > scadenza) {
-    return { valido: false, errore: 'Il codice OTP è scaduto. Richiedine uno nuovo.', stato: 400 }
   }
 
   const firmaCalcolata = crypto

@@ -142,7 +142,7 @@ export default function RinnovoTesseramento({ socio, annoSportivo, certificatoVa
         // permesso: sceglie lui il percorso — casuale, perché quello di un
         // documento sanitario non deve contenere nome e cognome — e conta i
         // caricamenti per provenienza.
-        const rilascio = await permessoDiCaricare(file, permessoCaricamento)
+        const rilascio = await permessoDiCaricare(file, permessoCaricamento, true)
 
         const { error } = await supabase.storage
           .from('certificati-medici')

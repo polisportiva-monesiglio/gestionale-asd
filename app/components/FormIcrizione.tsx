@@ -282,7 +282,7 @@ export default function FormIscrizione() {
           // e conta i caricamenti per provenienza. L'archivio non accetta piu'
           // scritture presentando la sola chiave pubblica, che essendo pubblica
           // lasciava depositare file a chiunque, senza limite.
-          const rilascio = await permessoDiCaricare(formData.fileCertificato, permessoCaricamento)
+          const rilascio = await permessoDiCaricare(formData.fileCertificato, permessoCaricamento, true)
 
           const { error } = await supabase.storage
             .from('certificati-medici')

@@ -51,10 +51,12 @@ const DA_TIPO: Record<string, string> = {
 export async function POST(req: NextRequest) {
   let estensioneRichiesta: string
   let tipoDichiarato: string
+  let perFirma: boolean
   try {
     const corpo = await req.json()
     estensioneRichiesta = String(corpo?.estensione ?? '').toLowerCase()
     tipoDichiarato = String(corpo?.tipo ?? '').toLowerCase().split(';')[0].trim()
+    perFirma = corpo?.perFirma === true
   } catch {
     return NextResponse.json({ error: 'Richiesta non valida' }, { status: 400 })
   }
@@ -105,13 +107,19 @@ export async function POST(req: NextRequest) {
   // nome e cognome dell'interessato. Lo compone il server anche perche' il
   // collegamento firmato vale per questo percorso e per nessun altro.
   //
-  // Chi e' gia' entrato carica nella propria cartella, come ha sempre fatto
-  // l'area socio: e' li' che l'azione di registrazione va a cercare il file, e
-  // il fatto che il percorso cominci col suo identificativo e' quello che
-  // impedisce di far registrare a se' il certificato di un altro. Chi non e'
-  // entrato — il modulo pubblico di iscrizione, dove l'account non esiste
-  // ancora — resta in `iscrizioni/`.
-  const { data: { user } } = await (await createClient()).auth.getUser()
+  // Dall'area socio si carica nella propria cartella: e' li' che l'azione di
+  // registrazione va a cercare il file, e il fatto che il percorso cominci col
+  // suo identificativo e' quello che impedisce di far registrare a se' il
+  // certificato di un altro.
+  //
+  // Iscrizione e rinnovo (`perFirma`) vanno invece sempre in `iscrizioni/`,
+  // anche a sessione aperta. E' l'unica cartella che le due rotte di firma
+  // accettano e che la pulizia degli orfani guarda; e chi iscrive un'altra
+  // persona dal proprio accesso non deve ritrovarsene il certificato nella
+  // propria cartella, dove potrebbe leggerlo e sostituirlo.
+  const user = perFirma
+    ? null
+    : (await (await createClient()).auth.getUser()).data.user
   const percorso = user
     ? `${user.id}/${Date.now()}-certificato.${estensione}`
     : `iscrizioni/${crypto.randomUUID()}.${estensione}`
