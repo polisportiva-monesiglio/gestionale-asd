@@ -7,6 +7,7 @@ import { notificaRichiestaRifiutata } from '@/lib/notifiche'
 import { eseguiConfermaPagamento } from '@/lib/confermaPagamento'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getAnnoSportivo } from '@/lib/stagione'
+import { metodoAccettabile } from '@/lib/pagamenti'
 import { preparaRichiesta, messaggioGiaInAttesa } from '@/lib/richiestaFrequenza'
 
 
@@ -37,6 +38,13 @@ export async function confermaPagamento(
   const abbonamentiId = formData.get('abbonamento_id') as string
   if (!abbonamentiId) return { ok: false, error: 'Richiesta non indicata.' }
 
+  // Il socio puo' non averlo indicato, o aver pagato in un altro modo: lo dice
+  // chi ha ricevuto i soldi. Senza, la ricevuta usciva «Contanti» da sola.
+  const metodo = formData.get('metodo_pagamento')
+  if (typeof metodo !== 'string' || !metodoAccettabile(metodo)) {
+    return { ok: false, error: 'Indica come ha pagato.' }
+  }
+
   // Il corpo della conferma sta in `lib/confermaPagamento.ts`, condiviso con
   // l'area dei tecnici: qui restano solo il controllo su chi conferma e le sue
   // credenziali.
@@ -45,6 +53,7 @@ export async function confermaPagamento(
     numera: (anno) => supabase.rpc('genera_numero_ricevuta', { p_anno: anno }),
     abbonamentoId: abbonamentiId,
     operatore: { tipo: 'gestore', id: gestore.id, nome: gestore.nome ?? gestore.email ?? 'Gestore' },
+    metodoIncassato: metodo,
   })
 }
 

@@ -1,8 +1,9 @@
 'use client'
 
-import { useActionState, useEffect, useRef, useState } from 'react'
+import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
 import { confermaPagamento, rifiutaPagamento } from './actions'
 import { Spinner } from '@/app/components/Spinner'
+import { METODI_PAGAMENTO, etichettaMetodo, metodoAccettabile } from '@/lib/pagamenti'
 
 /** Quello che finira' sulla ricevuta, gia' pronto da leggere. */
 export type RiepilogoRichiesta = {
@@ -12,6 +13,7 @@ export type RiepilogoRichiesta = {
   uisp: number
   /** «dal … al …», o null per le richieste senza decorrenza. */
   periodo: string | null
+  /** Quello indicato dal socio nella richiesta: puo' mancare. */
   metodo: string | null
   /** Se il periodo ripaga giorni gia' coperti, fino a quando lo sono. */
   giaPagatoFinoAl: string | null
@@ -44,6 +46,10 @@ export function AzioniRichiesta({
   const [motivo, setMotivo] = useState('')
   const [apriConferma, setApriConferma] = useState(false)
   const [saDelDoppio, setSaDelDoppio] = useState(false)
+  // Gia' scelto solo se l'ha detto il socio: uno messo da noi passerebbe
+  // inosservato, e finirebbe sulla ricevuta.
+  const metodoDelSocio = r.metodo && metodoAccettabile(r.metodo) ? r.metodo : ''
+  const [metodo, setMetodo] = useState(metodoDelSocio)
 
   // Il pulsante appena toccato non c'e' piu': chi usa la tastiera o un lettore
   // di schermo riparte dal riepilogo, non dall'inizio della pagina.
@@ -125,10 +131,18 @@ export function AzioniRichiesta({
       { nome: r.nomeAttivita, valore: euro(r.prezzo) },
       ...(r.uisp > 0 ? [{ nome: 'Quota di tesseramento', valore: euro(r.uisp) }] : []),
       { nome: 'Periodo', valore: r.periodo ?? 'Non indicato' },
-      { nome: 'Pagamento', valore: r.metodo ?? 'Non indicato: sulla ricevuta uscirà «Contanti»' },
     ]
     return (
-      <form action={azioneConferma} className="rounded-2xl border border-blue-200 bg-white p-4 space-y-3">
+      <form
+        // `onSubmit` e non `action`: con `action` React azzera i campi dopo
+        // ogni risposta, anche un errore, e il metodo scelto si perderebbe.
+        onSubmit={e => {
+          e.preventDefault()
+          const dati = new FormData(e.currentTarget)
+          startTransition(() => azioneConferma(dati))
+        }}
+        className="rounded-2xl border border-blue-200 bg-white p-4 space-y-3"
+      >
         <input type="hidden" name="abbonamento_id" value={abbonamentoId} />
         <p ref={titolo} tabIndex={-1} className="text-sm font-extrabold text-gray-900 outline-none">
           Controlla prima di confermare
@@ -141,6 +155,35 @@ export function AzioniRichiesta({
             </div>
           ))}
         </dl>
+
+        <fieldset disabled={confermaInCorso}>
+          <legend className="text-sm font-bold text-gray-900">Come ha pagato?</legend>
+          <p className="text-xs text-gray-600 mt-0.5 mb-2">
+            {r.metodo ? `Nella richiesta ha indicato: ${etichettaMetodo(r.metodo)}.` : 'Nella richiesta non l’ha indicato.'}
+          </p>
+          <div className="space-y-2">
+            {METODI_PAGAMENTO.map(m => (
+              <label
+                key={m.valore}
+                className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-semibold cursor-pointer transition-colors ${
+                  metodo === m.valore ? 'border-blue-600 bg-blue-50 text-blue-900' : 'border-gray-200 text-gray-800'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="metodo_pagamento"
+                  value={m.valore}
+                  required
+                  checked={metodo === m.valore}
+                  onChange={() => setMetodo(m.valore)}
+                  className="h-4 w-4 accent-blue-600 shrink-0"
+                />
+                {m.etichetta}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <p className="text-xs text-gray-600">
           Viene emessa una ricevuta numerata, e parte subito per email.
         </p>
@@ -167,6 +210,7 @@ export function AzioniRichiesta({
             onClick={() => {
               setApriConferma(false)
               setSaDelDoppio(false)
+              setMetodo(metodoDelSocio)
             }}
             disabled={confermaInCorso}
             className="px-4 py-3 border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-50 text-gray-700 text-sm font-bold rounded-xl transition-colors"
@@ -175,7 +219,7 @@ export function AzioniRichiesta({
           </button>
           <button
             type="submit"
-            disabled={confermaInCorso || (!!r.giaPagatoFinoAl && !saDelDoppio)}
+            disabled={confermaInCorso || !metodo || (!!r.giaPagatoFinoAl && !saDelDoppio)}
             className="flex-1 px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
           >
             {confermaInCorso && <Spinner className="h-4 w-4" />}

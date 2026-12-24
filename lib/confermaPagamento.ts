@@ -204,11 +204,18 @@ export async function eseguiConfermaPagamento({
   numera,
   abbonamentoId: abbonamentiId,
   operatore,
+  metodoIncassato,
 }: {
   db: SupabaseClient
   numera: (anno: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>
   abbonamentoId: string
   operatore: Operatore
+  /**
+   * Come sono arrivati i soldi davvero, se chi conferma lo dice. Quello sulla
+   * richiesta e' solo quello che il socio pensava di fare. Gia' controllato da
+   * chi chiama.
+   */
+  metodoIncassato?: string
 }): Promise<EsitoConferma> {
 
   // Fetch abbonamento completo
@@ -230,7 +237,9 @@ export async function eseguiConfermaPagamento({
   // Evita doppie conferme/ricevute duplicate se due gestori agiscono in contemporanea.
   const { data: claimed, error: claimErr } = await db
     .from('abbonamenti_soci')
-    .update({ stato_pagamento: 'pagato' })
+    // Insieme al claim: richiesta e ricevuta devono dire lo stesso metodo, e il
+    // grafico «Come hanno pagato» legge questa riga.
+    .update({ stato_pagamento: 'pagato', ...(metodoIncassato ? { metodo_pagamento: metodoIncassato } : {}) })
     .eq('id', abbonamentiId)
     .eq('stato_pagamento', 'da_saldare')
     .select('id')
@@ -300,7 +309,7 @@ export async function eseguiConfermaPagamento({
   const prezzoBase = Number(ab.prezzo_richiesto ?? attivita?.prezzo_base ?? 0)
   const uisp = Number(ab.importo_tesseramento_uisp ?? 0)
   const totale = prezzoBase + uisp
-  const metodo = ab.metodo_pagamento ?? 'contanti'
+  const metodo = metodoIncassato ?? ab.metodo_pagamento ?? 'contanti'
 
   const dataInizio = ab.data_inizio_validita as string | null
   const dataFine = ab.data_fine_validita as string | null

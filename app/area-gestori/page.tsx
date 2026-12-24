@@ -557,7 +557,7 @@ export default async function AreaGestoriPage() {
                         periodo: r.dataInizio
                           ? `dal ${formattaGiorno(r.dataInizio)} al ${formattaGiorno(r.dataFine)}`
                           : null,
-                        metodo: r.metodo ? etichettaMetodo(r.metodo) : null,
+                        metodo: r.metodo,
                         giaPagatoFinoAl: r.giaCopertaFinoAl ? formattaGiorno(r.giaCopertaFinoAl) : null,
                       }}
                     />
