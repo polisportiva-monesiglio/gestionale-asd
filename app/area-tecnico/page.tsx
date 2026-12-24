@@ -4,6 +4,7 @@ import { getAnnoSportivo } from '@/lib/stagione'
 import { etichettaInizio, formattaGiorno } from '@/lib/abbonamento'
 import { etichettaMetodo } from '@/lib/pagamenti'
 import { giorniAllaScadenza } from '@/lib/analisi'
+import { EsitiRichieste } from '../area-gestori/EsitiRichieste'
 import { ConfermaCorso } from './ConfermaCorso'
 
 /**
@@ -180,6 +181,7 @@ export default async function AreaTecnicoPage() {
           </p>
         )}
 
+        <EsitiRichieste>
         {corsi.length === 0 ? (
           <div className="bg-white rounded-3xl border border-gray-100 p-8 text-center">
             <p className="text-sm text-gray-500">
@@ -242,7 +244,12 @@ export default async function AreaTecnicoPage() {
                           {r.note && (
                             <p className="text-xs text-gray-500 italic border-l-2 border-amber-200 pl-2">{r.note}</p>
                           )}
-                          <ConfermaCorso abbonamentoId={r.abbonamento_id} totale={totale} />
+                          <ConfermaCorso
+                            abbonamentoId={r.abbonamento_id}
+                            nomeSocio={`${r.cognome ?? ''} ${r.nome ?? ''}`.trim()}
+                            totale={totale}
+                            metodoIndicato={r.metodo}
+                          />
                         </div>
                       )
                     })}
@@ -307,6 +314,7 @@ export default async function AreaTecnicoPage() {
             )
           })
         )}
+        </EsitiRichieste>
 
         <div className="text-[11px] text-gray-400 leading-relaxed px-2 space-y-1">
           <p>

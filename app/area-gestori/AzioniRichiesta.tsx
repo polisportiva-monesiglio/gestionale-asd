@@ -3,8 +3,9 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
 import { confermaPagamento, rifiutaPagamento, type GestoreResult } from './actions'
 import { useSegnalaEsito } from './EsitiRichieste'
+import { SceltaMetodo } from '@/app/components/SceltaMetodo'
 import { Spinner } from '@/app/components/Spinner'
-import { METODI_PAGAMENTO, etichettaMetodo, metodoAccettabile } from '@/lib/pagamenti'
+import { etichettaMetodo, metodoAccettabile } from '@/lib/pagamenti'
 
 /** Quello che finira' sulla ricevuta, gia' pronto da leggere. */
 export type RiepilogoRichiesta = {
@@ -170,33 +171,7 @@ export function AzioniRichiesta({
           ))}
         </dl>
 
-        <fieldset disabled={confermaInCorso}>
-          <legend className="text-sm font-bold text-gray-900">Come ha pagato?</legend>
-          <p className="text-xs text-gray-600 mt-0.5 mb-2">
-            {r.metodo ? `Nella richiesta ha indicato: ${etichettaMetodo(r.metodo)}.` : 'Nella richiesta non l’ha indicato.'}
-          </p>
-          <div className="space-y-2">
-            {METODI_PAGAMENTO.map(m => (
-              <label
-                key={m.valore}
-                className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-semibold cursor-pointer transition-colors ${
-                  metodo === m.valore ? 'border-blue-600 bg-blue-50 text-blue-900' : 'border-gray-200 text-gray-800'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="metodo_pagamento"
-                  value={m.valore}
-                  required
-                  checked={metodo === m.valore}
-                  onChange={() => setMetodo(m.valore)}
-                  className="h-4 w-4 accent-blue-600 shrink-0"
-                />
-                {m.etichetta}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <SceltaMetodo indicato={r.metodo} valore={metodo} onScegli={setMetodo} disabled={confermaInCorso} />
 
         <p className="text-xs text-gray-600">
           Viene emessa una ricevuta numerata, e parte subito per email.

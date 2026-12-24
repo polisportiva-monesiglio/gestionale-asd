@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { metodoAccettabile } from '@/lib/pagamenti'
 import { eseguiConfermaPagamento, type EsitoConferma } from '@/lib/confermaPagamento'
 
 export type EsitoTecnico = EsitoConferma
@@ -40,6 +41,12 @@ export async function confermaPagamentoCorso(
   const abbonamentoId = String(formData.get('abbonamento_id') ?? '')
   if (!abbonamentoId) return { ok: false, error: 'Richiesta non indicata.' }
 
+  // Come per i gestori: come sono arrivati i soldi lo dice chi li ha ricevuti.
+  const metodo = formData.get('metodo_pagamento')
+  if (typeof metodo !== 'string' || !metodoAccettabile(metodo)) {
+    return { ok: false, error: 'Indica come ha pagato.' }
+  }
+
   const { data: richieste, error: erroreRichieste } = await supabase.rpc('richieste_miei_corsi')
   if (erroreRichieste) {
     return { ok: false, error: `Lettura delle richieste fallita: ${erroreRichieste.message}` }
@@ -58,5 +65,6 @@ export async function confermaPagamentoCorso(
       supabase.rpc('genera_numero_ricevuta_corso', { p_abbonamento: abbonamentoId, p_anno: anno }),
     abbonamentoId,
     operatore: { tipo: 'tecnico', id: tecnico.id, nome: tecnico.nome ?? tecnico.email },
+    metodoIncassato: metodo,
   })
 }
