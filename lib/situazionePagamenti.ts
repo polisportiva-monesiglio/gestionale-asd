@@ -17,6 +17,7 @@ import { GIORNI_SCADUTA_DA_RICHIAMARE, statoCopertura } from '@/lib/scadenzeFreq
 export type Situazione = 'deve_pagare' | 'in_scadenza' | 'da_confermare' | 'pagato'
 
 export type PeriodoPagatoDelSocio = {
+  id: string
   attivitaId: string | null
   tipo: string | null
   attivita: string
@@ -44,6 +45,12 @@ export type SituazioneSocio = {
   coperture: Copertura[]
   /** La fine piu' vicina fra quelle che contano: serve a ordinare la lista. */
   finoAl: string | null
+  /**
+   * Il periodo di cui parlare nel sollecito: quello scaduto, se no quello che
+   * sta per finire. Null se non c'e' niente da sollecitare, o se non ha mai
+   * pagato e un periodo non esiste.
+   */
+  daSollecitare: string | null
 }
 
 type StatoAmbito = 'coperto' | 'in_scadenza' | 'scaduto' | 'non_iniziato'
@@ -70,13 +77,13 @@ export function situazionePagamenti(
     const conFine = periodi.filter(p => p.fine)
     if (conFine.length === 0) {
       return {
-        chiave, stato: 'coperto' as StatoAmbito, giorni: 0, inizio: null,
+        id: periodi[0].id, chiave, stato: 'coperto' as StatoAmbito, giorni: 0, inizio: null,
         attivita: periodi[0].attivita, fine: null, testo: 'Pagato, senza scadenza',
       }
     }
     const ultimo = conFine.reduce((a, b) => ((b.fine as string) > (a.fine as string) ? b : a))
     const fine = ultimo.fine as string
-    const base = { chiave, attivita: ultimo.attivita, fine, inizio: ultimo.inizio }
+    const base = { id: ultimo.id, chiave, attivita: ultimo.attivita, fine, inizio: ultimo.inizio }
     const { stato, giorni } = statoCopertura(fine, oggi)
 
     if (stato === 'scaduta') {
@@ -144,5 +151,6 @@ export function situazionePagamenti(
       })),
     ],
     finoAl: contano.find(a => a.fine)?.fine ?? null,
+    daSollecitare: (scoperti.find(a => a.stato === 'scaduto') ?? inScadenza)?.id ?? null,
   }
 }

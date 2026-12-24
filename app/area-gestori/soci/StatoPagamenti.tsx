@@ -1,9 +1,14 @@
 import { COLORE_SITUAZIONE } from './pastiglie'
 import type { Socio } from './SchedaSocio'
 
+const quando = (iso: string) =>
+  new Date(iso).toLocaleString('it-IT', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome',
+  })
+
 type Dati = Pick<
   Socio,
-  'situazione' | 'etichettaPagamenti' | 'coperture' | 'richiestaInAttesa' | 'perPagamento'
+  'situazione' | 'etichettaPagamenti' | 'coperture' | 'richiestaInAttesa' | 'perPagamento' | 'sollecito'
 >
 
 export function PastigliaPagamenti({ socio: s, grande = false }: { socio: Dati; grande?: boolean }) {
@@ -45,6 +50,12 @@ export function RighePagamenti({ socio: s, annoSportivo }: { socio: Dati; annoSp
       ) : !quotaVersata ? (
         <span className="block text-amber-800">Quota associativa {annoSportivo} da versare</span>
       ) : null}
+      {/* Anche nell'elenco: serve a non scrivere in due alla stessa persona. */}
+      {s.sollecito?.il && (
+        <span className="block text-gray-600">
+          ✓ Avvisato da {s.sollecito.da ?? 'un gestore'} il {quando(s.sollecito.il)}
+        </span>
+      )}
     </span>
   )
 }

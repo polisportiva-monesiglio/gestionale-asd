@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { ListaDecisioni } from '../ListaDecisioni'
 import type { Decisione } from '@/lib/storicoDecisioni'
 import { contattoDi, linkWhatsAppSemplice, type DatiSocio } from '@/lib/contattiSocio'
@@ -28,6 +29,8 @@ export type Socio = {
   richiestaInAttesa: string | null
   /** La richiesta da decidere, per lasciare il segno di chi ha scritto. */
   richiestaId: string | null
+  /** Il collegamento per ricordargli di pagare, e chi l'ha gia' fatto. Null se non serve. */
+  sollecito: { href: string; il: string | null; da: string | null } | null
   tesseramentoId: string | null
   haModulo: boolean
   haCertificato: boolean
@@ -78,6 +81,24 @@ export function SchedaSocio({
       d?.close()
     }
   }, [])
+
+  // WhatsApp si apre in un'altra scheda e il segno lo scrive la rotta: tornando
+  // qui si rilegge, se no «Avvisato da…» comparirebbe solo ricaricando.
+  const router = useRouter()
+  const sollecitoAperto = useRef(false)
+  useEffect(() => {
+    function alRitorno() {
+      if (document.visibilityState !== 'visible' || !sollecitoAperto.current) return
+      sollecitoAperto.current = false
+      router.refresh()
+    }
+    document.addEventListener('visibilitychange', alRitorno)
+    window.addEventListener('focus', alRitorno)
+    return () => {
+      document.removeEventListener('visibilitychange', alRitorno)
+      window.removeEventListener('focus', alRitorno)
+    }
+  }, [router])
 
   const contatto = contattoDi(s.contatti)
   // Con una richiesta da decidere si passa dalla rotta che lascia il segno
@@ -162,6 +183,22 @@ export function SchedaSocio({
               >
                 Registra pagamento
               </button>
+            )}
+
+            {s.sollecito && contatto.telefono && (
+              <a
+                href={s.sollecito.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => { sollecitoAperto.current = true }}
+                className={`w-full ${AZIONE} ${
+                  s.sollecito.il
+                    ? 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                    : 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
+                }`}
+              >
+                {s.sollecito.il ? 'Ricorda di nuovo su WhatsApp' : 'Ricorda di pagare su WhatsApp'}
+              </a>
             )}
 
             {(contatto.telefono || contatto.email) ? (

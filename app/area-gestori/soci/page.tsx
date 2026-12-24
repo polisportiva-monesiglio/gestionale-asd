@@ -68,8 +68,9 @@ export default async function ListaSociPage({
       luogo_nascita, provincia_nascita, data_nascita, cf,
       indirizzo, cap, citta, provincia_residenza, minorenne,
       genitore_nome, genitore_cognome, genitore_email, genitore_recapito,
+      sollecitato_il, sollecitato_da_nome,
       tesseramenti_annuali(id, anno_sportivo, data_scadenza_certificato, url_modulo_firmato_pdf, url_certificato_pdf),
-      abbonamenti_soci(id, anno_sportivo, stato_pagamento, data_acquisto, attivita_id, data_inizio_validita, data_fine_validita, catalogo_attivita(nome_attivita, tipo))
+      abbonamenti_soci(id, anno_sportivo, stato_pagamento, data_acquisto, attivita_id, data_inizio_validita, data_fine_validita, avvisato_rinnovo_il, avvisato_rinnovo_da_nome, catalogo_attivita(nome_attivita, tipo))
     `)
     .order('cognome')
 
@@ -93,6 +94,8 @@ export default async function ListaSociPage({
     genitore_cognome: string | null
     genitore_email: string | null
     genitore_recapito: string | null
+    sollecitato_il: string | null
+    sollecitato_da_nome: string | null
     tesseramenti_annuali: { id: string; anno_sportivo: string; data_scadenza_certificato: string | null; url_modulo_firmato_pdf: string | null; url_certificato_pdf: string | null }[] | null
     abbonamenti_soci: {
       id: string
@@ -102,6 +105,8 @@ export default async function ListaSociPage({
       attivita_id: string | null
       data_inizio_validita: string | null
       data_fine_validita: string | null
+      avvisato_rinnovo_il: string | null
+      avvisato_rinnovo_da_nome: string | null
       catalogo_attivita: { nome_attivita: string; tipo: string | null }[] | { nome_attivita: string; tipo: string | null } | null
     }[] | null
   }
@@ -123,6 +128,7 @@ export default async function ListaSociPage({
         (s.abbonamenti_soci ?? [])
           .filter(a => a.stato_pagamento === 'pagato')
           .map(a => ({
+            id: a.id,
             attivitaId: a.attivita_id,
             tipo: unaAttivita(a)?.tipo ?? null,
             attivita: unaAttivita(a)?.nome_attivita ?? 'Periodo di frequenza',
@@ -131,6 +137,19 @@ export default async function ListaSociPage({
           })),
         pendenti.map(a => ({ attivitaId: a.attivita_id, tipo: unaAttivita(a)?.tipo ?? null }))
       )
+
+      // Il segno vale per cio' di cui parla: quello su un periodo sparisce da
+      // solo col rinnovo, quello sul socio conta finche' non ha mai pagato.
+      const periodoDaSollecitare = (s.abbonamenti_soci ?? []).find(a => a.id === pagamenti.daSollecitare)
+      const sollecito = periodoDaSollecitare
+        ? {
+            href: `/area-gestori/contatta/${periodoDaSollecitare.id}?per=rinnovo`,
+            il: periodoDaSollecitare.avvisato_rinnovo_il,
+            da: periodoDaSollecitare.avvisato_rinnovo_da_nome,
+          }
+        : pagamenti.situazione === 'deve_pagare'
+          ? { href: `/area-gestori/sollecita/${s.id}`, il: s.sollecitato_il, da: s.sollecitato_da_nome }
+          : null
 
       const absStagioneInCorso = (s.abbonamenti_soci ?? []).filter(a => a.anno_sportivo === annoCorrente)
 
@@ -161,6 +180,7 @@ export default async function ListaSociPage({
         frequenzaFinoAl: pagamenti.finoAl,
         richiestaInAttesa: abPending ? unaAttivita(abPending)?.nome_attivita ?? 'Richiesta' : null,
         richiestaId: abPending?.id ?? null,
+        sollecito,
         tesseramentoId: tess?.id ?? null,
         haModulo: !!tess?.url_modulo_firmato_pdf,
         haCertificato: !!tess?.url_certificato_pdf,

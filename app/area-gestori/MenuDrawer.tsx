@@ -85,7 +85,8 @@ export function MenuDrawer({ codiceAttuale, isAdmin }: { codiceAttuale: string |
           <div className="pt-4 border-t border-gray-100">
             <h3 className="text-sm font-bold text-gray-900 mb-1">Codice cassetta chiavi</h3>
             <p className="text-xs text-gray-400 mb-4">
-              Viene inviato automaticamente il 5 di ogni mese ai soci con un periodo di frequenza attivo.
+              Chi ha la sala pesi pagata lo legge nella sua area personale, e vede subito quello nuovo.
+              Non viene inviato per email: se lo cambi, avvisa i soci.
             </p>
             <CodiceCassettaForm codiceAttuale={codiceAttuale} />
           </div>

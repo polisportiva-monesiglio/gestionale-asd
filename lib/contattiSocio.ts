@@ -122,6 +122,24 @@ export function linkWhatsAppRinnovo(c: Contatto, attivita: string, fine: string,
   return `https://wa.me/${c.telefono.replace('+', '')}?text=${encodeURIComponent(messaggioRinnovo(c, attivita, fine, oggi))}`
 }
 
+/**
+ * Il messaggio per chi si è iscritto e non ha mai pagato. «Non ci risulta» e
+ * non «non hai pagato»: può aver dato i contanti a un gestore che non li ha
+ * ancora registrati.
+ */
+export function messaggioMaiPagato(c: Contatto): string {
+  const di = c.perConto ? ` per ${c.perConto}` : ''
+  return (
+    `Ciao ${c.nomeBreve}, ti scrivo dalla ASD Polisportiva Monesiglio: non ci risulta ancora nessun pagamento${di}. ` +
+    `Per frequentare si può scegliere il periodo e pagare dall'area socio sul sito. Se è già stato pagato, fammelo sapere.`
+  )
+}
+
+export function linkWhatsAppMaiPagato(c: Contatto): string | null {
+  if (!c.telefono) return null
+  return `https://wa.me/${c.telefono.replace('+', '')}?text=${encodeURIComponent(messaggioMaiPagato(c))}`
+}
+
 /** Il link che apre WhatsApp col messaggio già scritto. Null se non c'è un numero. */
 export function linkWhatsApp(c: Contatto, attivita: string, periodo?: Periodo): string | null {
   if (!c.telefono) return null

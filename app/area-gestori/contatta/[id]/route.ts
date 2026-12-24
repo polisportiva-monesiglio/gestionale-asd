@@ -75,7 +75,10 @@ export async function GET(_req: NextRequest, ctx: RouteContext<'/area-gestori/co
         .eq('id', id)
         .eq('stato_pagamento', 'pagato')
       if (error) console.error("Segno dell'avviso di rinnovo non riuscito:", error.message)
-      else revalidatePath('/area-gestori')
+      else {
+        revalidatePath('/area-gestori')
+        revalidatePath('/area-gestori/soci')
+      }
     }
 
     return NextResponse.redirect(link)
