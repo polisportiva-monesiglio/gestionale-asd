@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getAnnoSportivo } from '@/lib/stagione'
 import { AzioniRichiesta } from './AzioniRichiesta'
@@ -332,6 +333,19 @@ export default async function AreaGestoriPage() {
               <MenuDrawer codiceAttuale={impostazione?.valore ?? null} isAdmin={!!gestore.is_admin} />
             </div>
           </div>
+
+          {/* La domanda che ci si fa piu' spesso, col telefono in mano e
+              qualcuno davanti: la lista soci stava solo dentro il menu. */}
+          <Link
+            href="/area-gestori/soci"
+            className="flex items-center justify-between gap-3 bg-blue-600 hover:bg-blue-700 text-white rounded-3xl px-5 sm:px-7 py-4 transition-colors"
+          >
+            <span>
+              <span className="block text-base font-extrabold">Chi ha pagato?</span>
+              <span className="block text-xs text-blue-100 mt-0.5">Cerca un socio e guarda se è in regola</span>
+            </span>
+            <span aria-hidden className="text-2xl leading-none">›</span>
+          </Link>
 
           {/* ---------------- Dashboard ----------------
               In cima i numeri della stagione, poi le richieste da decidere a

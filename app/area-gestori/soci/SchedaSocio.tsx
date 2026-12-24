@@ -8,7 +8,9 @@ import { formattaGiorno } from '@/lib/abbonamento'
 import { CAMPI } from '@/lib/correzioniSoci'
 import { ModificaSocio, type SocioDaCorreggere } from './ModificaSocio'
 import { RegistraPagamento, type AttivitaAListino, type SituazionePagamenti } from './RegistraPagamento'
-import { badgeScadenza, badgeFrequenza, formatData } from './pastiglie'
+import { badgeScadenza, formatData } from './pastiglie'
+import { PastigliaPagamenti, RighePagamenti } from './StatoPagamenti'
+import type { Copertura, Situazione } from '@/lib/situazionePagamenti'
 
 export type Socio = {
   id: string
@@ -18,7 +20,10 @@ export type Socio = {
   telefono: string | null
   dataRegistrazione: string | null
   scadenzaCert: string | null
-  frequenze: { attivita: string; fine: string }[]
+  /** Com'e' messo oggi coi pagamenti: vedi `lib/situazionePagamenti.ts`. */
+  situazione: Situazione
+  etichettaPagamenti: string
+  coperture: Copertura[]
   frequenzaFinoAl: string | null
   richiestaInAttesa: string | null
   /** La richiesta da decidere, per lasciare il segno di chi ha scritto. */
@@ -82,7 +87,6 @@ export function SchedaSocio({
     ? `/area-gestori/contatta/${s.richiestaId}`
     : linkWhatsAppSemplice(contatto)
 
-  const frequenza = badgeFrequenza(s.frequenzaFinoAl)
   const certificato = badgeScadenza(s.scadenzaCert)
   const anagrafica = s.daCorreggere as unknown as Record<string, unknown>
   const genitore = s.contatti.minorenne
@@ -126,6 +130,17 @@ export function SchedaSocio({
         </div>
 
         <div className="px-4 sm:px-6 py-5 space-y-6 pb-12">
+          {/* Prima di tutto se ha pagato: e' il motivo per cui si apre. */}
+          <section aria-label="Pagamenti" className="rounded-2xl border border-gray-200 bg-gray-50 p-4 space-y-2">
+            <PastigliaPagamenti socio={s} grande />
+            <div className="text-sm">
+              <RighePagamenti socio={s} annoSportivo={annoSportivo} />
+              {s.perPagamento.quotaVersata && (
+                <span className="block text-gray-500 mt-0.5">Quota associativa {annoSportivo} versata</span>
+              )}
+            </div>
+          </section>
+
           {/* Le tre cose che servono subito: pagamento, contatti, documenti. */}
           <div className="space-y-3">
             {paga ? (
@@ -208,20 +223,6 @@ export function SchedaSocio({
               </div>
             )}
           </div>
-
-          <section>
-            <h3 className={TITOLO}>Frequenza</h3>
-            <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${frequenza.cls}`}>{frequenza.label}</span>
-            {s.frequenze.map(f => (
-              <p key={f.attivita + f.fine} className="text-sm mt-1.5">
-                <span className="font-semibold">fino al {formattaGiorno(f.fine)}</span>
-                <span className="text-gray-500"> · {f.attivita}</span>
-              </p>
-            ))}
-            {s.richiestaInAttesa && (
-              <p className="text-sm text-blue-700 mt-1.5">Richiesta in attesa: {s.richiestaInAttesa}</p>
-            )}
-          </section>
 
           <section>
             <h3 className={TITOLO}>Certificato medico</h3>

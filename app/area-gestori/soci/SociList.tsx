@@ -5,13 +5,14 @@ import { useSearchParams } from 'next/navigation'
 import type { Decisione } from '@/lib/storicoDecisioni'
 import { ordinaSoci, type Colonna, type Verso } from '@/lib/ordinaSoci'
 import {
-  filtraSoci, quantiFiltriAttivi, FILTRI_VUOTI,
-  VOCI_FREQUENZA, VOCI_CERTIFICATO, VOCI_ISCRITTO, type Filtri,
+  filtraSoci, nelFiltroPagamenti, quantiFiltriAttivi, FILTRI_VUOTI,
+  VOCI_PAGAMENTI, VOCI_CERTIFICATO, VOCI_ISCRITTO, type Filtri,
 } from '@/lib/filtraSoci'
-import { formattaGiorno } from '@/lib/abbonamento'
 import { SchedaSocio, type Socio } from './SchedaSocio'
+import type { Situazione } from '@/lib/situazionePagamenti'
 import type { AttivitaAListino } from './RegistraPagamento'
-import { badgeScadenza, badgeFrequenza, formatData } from './pastiglie'
+import { PastigliaPagamenti, RighePagamenti } from './StatoPagamenti'
+import { badgeScadenza, formatData } from './pastiglie'
 
 /* Le regole di ordinamento stanno in `lib/ordinaSoci.ts`: hanno due eccezioni
    volute (certificato e frequenza si ordinano per urgenza, non per valore) e
@@ -27,7 +28,7 @@ const CLASSE_FILTRO_TELEFONO =
 
 const INTESTAZIONI: { chiave: Colonna; testo: string }[] = [
   { chiave: 'socio', testo: 'Socio' },
-  { chiave: 'frequenza', testo: 'Frequenza' },
+  { chiave: 'frequenza', testo: 'Pagamenti' },
   { chiave: 'certificato', testo: 'Certificato' },
   { chiave: 'iscritto', testo: 'Iscritto il' },
   { chiave: 'email', testo: 'Email' },
@@ -38,7 +39,7 @@ const INTESTAZIONI: { chiave: Colonna; testo: string }[] = [
    stanno in una tendina. */
 const ORDINI: { valore: string; testo: string; colonna: Colonna; verso: Verso }[] = [
   { valore: 'socio', testo: 'Cognome', colonna: 'socio', verso: 'su' },
-  { valore: 'frequenza', testo: 'Frequenza: prima chi scade', colonna: 'frequenza', verso: 'su' },
+  { valore: 'frequenza', testo: 'Pagamenti: prima chi scade', colonna: 'frequenza', verso: 'su' },
   { valore: 'certificato', testo: 'Certificato: prima chi scade', colonna: 'certificato', verso: 'su' },
   { valore: 'iscritto', testo: 'Ultimi iscritti', colonna: 'iscritto', verso: 'giu' },
 ]
@@ -79,6 +80,9 @@ export function SociList({
   const [mostraFiltri, setMostraFiltri] = useState(false)
 
   const attivi = quantiFiltriAttivi(filtri)
+  // Lo stato dei pagamenti si vede gia' acceso nella sua fila: contarlo anche
+  // sul pulsante stringeva la casella di ricerca per dire due volte lo stesso.
+  const altriFiltri = quantiFiltriAttivi({ ...filtri, pagamenti: '' })
   const cambia = (campo: keyof Filtri, valore: string) =>
     setFiltri(f => ({ ...f, [campo]: valore }) as Filtri)
 
@@ -98,6 +102,18 @@ export function SociList({
     () => ordinaSoci(filtraSoci(soci, filtri), colonna, verso),
     [soci, filtri, colonna, verso]
   )
+
+  const conteggi = useMemo(() => {
+    const quanti = (v: Situazione) => soci.filter(s => nelFiltroPagamenti(s, v)).length
+    return {
+      '': soci.length,
+      deve_pagare: quanti('deve_pagare'),
+      in_scadenza: quanti('in_scadenza'),
+      da_confermare: quanti('da_confermare'),
+      pagato: quanti('pagato'),
+    }
+  }, [soci])
+  const voceScelta = VOCI_PAGAMENTI.find(v => v.valore === filtri.pagamenti)
 
   const socioAperto = aperto ? soci.find(s => s.id === aperto) ?? null : null
 
@@ -141,17 +157,17 @@ export function SociList({
             onClick={() => setMostraFiltri(v => !v)}
             aria-expanded={mostraFiltri}
             className={`shrink-0 px-3 py-2.5 text-sm font-semibold rounded-xl border transition-colors ${
-              attivi > 0
+              altriFiltri > 0
                 ? 'border-blue-300 bg-blue-50 text-blue-700'
                 : 'border-gray-200 text-gray-600 hover:bg-gray-50'
             }`}
           >
-            Filtri{attivi > 0 ? ` (${attivi})` : ''}
+            Filtri{altriFiltri > 0 ? ` (${altriFiltri})` : ''}
           </button>
           {/* Il pulsante per azzerare compare **solo con un filtro acceso**, e
               accanto al conteggio: e' la via d'uscita da "la lista e' vuota e
               non capisco perche'". */}
-          {attivi > 0 && (
+          {altriFiltri > 0 && (
             <button
               type="button"
               onClick={() => setFiltri(FILTRI_VUOTI)}
@@ -167,7 +183,6 @@ export function SociList({
         {mostraFiltri && (
           <div className="md:hidden grid grid-cols-2 gap-3 mt-3">
             {([
-              { campo: 'frequenza', testo: 'Frequenza', vuoto: 'Tutte', voci: VOCI_FREQUENZA },
               { campo: 'certificato', testo: 'Certificato', vuoto: 'Tutti', voci: VOCI_CERTIFICATO },
               { campo: 'iscritto', testo: 'Iscritto', vuoto: 'Da sempre', voci: VOCI_ISCRITTO },
             ] as const).map(f => (
@@ -185,7 +200,7 @@ export function SociList({
                 </select>
               </label>
             ))}
-            <label className="block text-xs font-semibold text-gray-500">
+            <label className="col-span-2 block text-xs font-semibold text-gray-500">
               Ordina per
               <select
                 value={ordineScelto}
@@ -205,13 +220,52 @@ export function SociList({
             </label>
           </div>
         )}
+
+        {/* Sempre in vista, col numero: chi va sollecitato si trova con un
+            tocco. Il numero e' su tutto l'elenco, non sulla ricerca in corso. */}
+        <div role="group" aria-label="Filtra per stato dei pagamenti" className="flex flex-wrap gap-2 mt-3">
+          {([{ valore: '', testo: 'Tutti', spiega: '' }, ...VOCI_PAGAMENTI] as const).map(v => {
+            const scelto = filtri.pagamenti === v.valore
+            return (
+              <button
+                key={v.valore}
+                type="button"
+                aria-pressed={scelto}
+                onClick={() => cambia('pagamenti', v.valore)}
+                className={`px-3 py-2 text-xs font-semibold rounded-full border transition-colors ${
+                  scelto ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                {v.testo} <span className="tabular-nums font-bold">{conteggi[v.valore]}</span>
+              </button>
+            )
+          })}
+        </div>
+        {voceScelta && <p className="text-xs text-gray-500 mt-2 px-1">{voceScelta.spiega}</p>}
       </div>
 
       <div className="bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-3xl border border-gray-100 border-t-[6px] border-t-blue-600 overflow-hidden">
         {righe.length === 0 ? (
-          <p className="text-sm text-gray-400 text-center py-10 px-6">
-            {soci.length === 0 ? 'Nessun socio trovato.' : 'Nessun risultato per questa ricerca.'}
-          </p>
+          <div className="text-sm text-gray-500 text-center py-10 px-6 space-y-3">
+            {/* Con «Deve pagare» acceso, cercare chi e' in regola non trova
+                niente: va detto, o sembra che quella persona non ci sia. */}
+            <p>
+              {soci.length === 0
+                ? 'Nessun socio trovato.'
+                : voceScelta
+                  ? `Nessun risultato fra «${voceScelta.testo}».`
+                  : 'Nessun risultato. Se era socio in passato, cambia la stagione qui sopra.'}
+            </p>
+            {voceScelta && attivi > 1 && (
+              <button
+                type="button"
+                onClick={() => cambia('pagamenti', '')}
+                className="px-3 py-2 font-semibold rounded-xl border border-blue-200 text-blue-700 hover:bg-blue-50 transition-colors"
+              >
+                Cerca fra tutti
+              </button>
+            )}
+          </div>
         ) : (
           <>
             {/* Su un telefono la tabella non ci sta: scorrerla di lato per
@@ -220,7 +274,6 @@ export function SociList({
             <ul className="md:hidden divide-y divide-gray-100">
               {righe.map(s => {
                 const cert = badgeScadenza(s.scadenzaCert)
-                const freq = badgeFrequenza(s.frequenzaFinoAl)
                 return (
                   <li key={s.id}>
                     <button
@@ -229,34 +282,22 @@ export function SociList({
                       className="w-full text-left px-4 py-3.5 flex items-center gap-3 active:bg-blue-50 transition-colors"
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block font-bold text-sm text-gray-900 break-words">
-                          {s.cognome} {s.nome}
-                        </span>
-                        <span className="block text-xs text-gray-500 mt-0.5">
-                          {s.frequenzaFinoAl
-                            ? `Frequenza fino al ${formattaGiorno(s.frequenzaFinoAl)}`
-                            : 'Nessuna frequenza pagata'}
-                          {s.frequenze.length > 1 && ` (+${s.frequenze.length - 1})`}
-                        </span>
-                        <span className="flex flex-wrap gap-1.5 mt-1.5">
-                          {s.frequenzaFinoAl && (
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${freq.cls}`}>
-                              {freq.label}
-                            </span>
-                          )}
-                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${cert.cls}`}>
-                            Cert. {cert.label.toLowerCase()}
+                        <span className="flex items-start justify-between gap-2">
+                          <span className="min-w-0 font-bold text-base leading-snug text-gray-900 break-words">
+                            {s.cognome} {s.nome}
                           </span>
-                          {s.richiestaInAttesa && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700">
-                              Richiesta in attesa
-                            </span>
-                          )}
-                          {s.nuovoIscritto && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700">
-                              Nuovo
-                            </span>
-                          )}
+                          <PastigliaPagamenti socio={s} />
+                        </span>
+                        <span className="block text-[13px] mt-1">
+                          <RighePagamenti socio={s} annoSportivo={annoSportivo} />
+                        </span>
+                        {/* Solo testo: due pastiglie colorate una accanto
+                            all'altra si scambiavano fra loro. */}
+                        <span className="block text-xs text-gray-500 mt-1">
+                          <span className={/^(Scaduto|Mancante)$/.test(cert.label) ? 'font-semibold text-red-700' : ''}>
+                            Certificato: {cert.label.toLowerCase()}
+                          </span>
+                          {s.nuovoIscritto && ' · 🆕 Nuovo iscritto'}
                         </span>
                       </span>
                       <span aria-hidden className="text-gray-300 text-xl leading-none shrink-0">›</span>
@@ -322,13 +363,13 @@ export function SociList({
 
                       <th scope="col" className="px-3 pb-2.5 font-normal">
                         <select
-                          value={filtri.frequenza}
-                          onChange={e => cambia('frequenza', e.target.value)}
-                          aria-label="Filtra per stato della frequenza"
+                          value={filtri.pagamenti}
+                          onChange={e => cambia('pagamenti', e.target.value)}
+                          aria-label="Filtra per stato dei pagamenti"
                           className={CLASSE_FILTRO}
                         >
                           <option value="">Tutte</option>
-                          {VOCI_FREQUENZA.map(v => (
+                          {VOCI_PAGAMENTI.map(v => (
                             <option key={v.valore} value={v.valore}>{v.testo}</option>
                           ))}
                         </select>
@@ -395,7 +436,6 @@ export function SociList({
                 <tbody>
                   {righe.map(s => {
                     const certBadge = badgeScadenza(s.scadenzaCert)
-                    const abBadge = badgeFrequenza(s.frequenzaFinoAl)
                     const apertoQui = aperto === s.id
 
                     return (
@@ -420,21 +460,11 @@ export function SociList({
                           )}
                         </td>
 
-                        <td className="px-3 py-3 whitespace-nowrap">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${abBadge.cls}`}>
-                            {abBadge.label}
+                        <td className="px-3 py-3 min-w-[15rem]">
+                          <PastigliaPagamenti socio={s} />
+                          <span className="block text-xs mt-1.5">
+                            <RighePagamenti socio={s} annoSportivo={annoSportivo} />
                           </span>
-                          {s.frequenze.map(f => (
-                            <p key={f.attivita + f.fine} className="text-[10px] text-gray-500 mt-1">
-                              <span className="font-semibold text-gray-700">fino al {formattaGiorno(f.fine)}</span>
-                              <span className="text-gray-400"> · {f.attivita}</span>
-                            </p>
-                          ))}
-                          {s.richiestaInAttesa && (
-                            <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-blue-50 text-blue-700">
-                              Richiesta in attesa: {s.richiestaInAttesa}
-                            </span>
-                          )}
                         </td>
 
                         <td className="px-3 py-3 whitespace-nowrap">

@@ -1,5 +1,6 @@
 import { giorniAllaScadenza } from '@/lib/analisi'
-import { statoCopertura, GIORNI_FREQUENZA_IN_SCADENZA } from '@/lib/scadenzeFrequenza'
+import { GIORNI_FREQUENZA_IN_SCADENZA } from '@/lib/scadenzeFrequenza'
+import type { Situazione } from '@/lib/situazionePagamenti'
 
 /**
  * I filtri della lista soci.
@@ -14,9 +15,6 @@ import { statoCopertura, GIORNI_FREQUENZA_IN_SCADENZA } from '@/lib/scadenzeFreq
  */
 
 export type StatoCertificato = 'mancante' | 'scaduto' | 'in_scadenza' | 'valido'
-export type StatoFrequenza = 'attiva' | 'in_scadenza' | 'scaduta' | 'nessuna'
-/** Il filtro della frequenza: uno stato, oppure la richiesta in attesa, che è una pastiglia a parte. */
-export type FiltroFrequenza = StatoFrequenza | 'richiesta_in_attesa'
 
 /** Entro quanti giorni un certificato è «in scadenza» e non più «valido». */
 export const GIORNI_IN_SCADENZA = 30
@@ -28,8 +26,8 @@ export type SocioFiltrabile = {
   telefono: string | null
   dataRegistrazione: string | null
   scadenzaCert: string | null
-  /** L'ultimo giorno pagato (il più vicino, se le attività sono più d'una). */
-  frequenzaFinoAl: string | null
+  /** Il verdetto sui pagamenti, lo stesso scritto nella pastiglia. */
+  situazione: Situazione
   /** Il nome dell'attivita' chiesta e non ancora confermata, o null. */
   richiestaInAttesa: string | null
 }
@@ -44,13 +42,16 @@ export function statoCertificato(scadenza: string | null, oggi: Date = new Date(
 }
 
 /**
- * Dal 10 novembre 2026 la frequenza si legge dalla data di fine, non dallo
- * stato del pagamento: «Pagato» non diceva fino a quando, ed era proprio
- * quello che serviva per sapere a chi dire di rinnovare.
+ * Se un socio sta dentro un filtro dei pagamenti.
+ *
+ * «Da confermare» prende tutte le richieste in attesa, anche di chi intanto
+ * deve pagare un'altra attività: il numero deve essere quello della Dashboard.
  */
-export function statoFrequenza(finoAl: string | null, oggi: Date = new Date()): StatoFrequenza {
-  if (!finoAl) return 'nessuna'
-  return statoCopertura(finoAl, oggi).stato
+export function nelFiltroPagamenti(
+  s: Pick<SocioFiltrabile, 'situazione' | 'richiestaInAttesa'>,
+  filtro: Situazione
+): boolean {
+  return filtro === 'da_confermare' ? !!s.richiestaInAttesa : s.situazione === filtro
 }
 
 export type Filtri = {
@@ -59,7 +60,7 @@ export type Filtri = {
   socio: string
   email: string
   telefono: string
-  frequenza: FiltroFrequenza | ''
+  pagamenti: Situazione | ''
   certificato: StatoCertificato | ''
   /** Giorni: '7', '30', '90'. Vuoto = da sempre. */
   iscritto: string
@@ -70,7 +71,7 @@ export const FILTRI_VUOTI: Filtri = {
   socio: '',
   email: '',
   telefono: '',
-  frequenza: '',
+  pagamenti: '',
   certificato: '',
   iscritto: '',
 }
@@ -79,6 +80,17 @@ export const FILTRI_VUOTI: Filtri = {
  *  con una lista corta senza capire perché. */
 export function quantiFiltriAttivi(f: Filtri): number {
   return Object.values(f).filter(v => v.trim() !== '').length
+}
+
+/** Senza accenti: dal telefono «Tarò» si scrive «taro». */
+function semplice(testo: string): string {
+  return testo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('it')
+}
+
+/** Tutte le parole, in qualunque ordine: «rossi mario» e «mario rossi» sono la stessa persona. */
+function contieneParole(valore: string, cerca: string): boolean {
+  const v = semplice(valore)
+  return semplice(cerca).split(/\s+/).every(p => v.includes(p))
 }
 
 function contiene(valore: string | null | undefined, cerca: string): boolean {
@@ -93,7 +105,7 @@ export function filtraSoci<T extends SocioFiltrabile>(
   oggi: Date = new Date()
 ): T[] {
   return soci.filter(s => {
-    if (!contiene(`${s.nome} ${s.cognome} ${s.email ?? ''} ${s.telefono ?? ''}`, f.ovunque)) return false
+    if (!contieneParole(`${s.nome} ${s.cognome} ${s.email ?? ''} ${s.telefono ?? ''}`, f.ovunque)) return false
 
     // Il cognome prima del nome, come si legge nella tabella: chi cerca
     // "rossi m" deve trovare Rossi Mario.
@@ -109,9 +121,7 @@ export function filtraSoci<T extends SocioFiltrabile>(
       if (cifreCercate !== '' && !cifreSocio.includes(cifreCercate)) return false
     }
 
-    if (f.frequenza === 'richiesta_in_attesa') {
-      if (!s.richiestaInAttesa) return false
-    } else if (f.frequenza !== '' && statoFrequenza(s.frequenzaFinoAl, oggi) !== f.frequenza) return false
+    if (f.pagamenti !== '' && !nelFiltroPagamenti(s, f.pagamenti)) return false
     if (f.certificato !== '' && statoCertificato(s.scadenzaCert, oggi) !== f.certificato) return false
 
     if (f.iscritto !== '') {
@@ -128,12 +138,11 @@ export function filtraSoci<T extends SocioFiltrabile>(
 }
 
 /** Le voci dei due elenchi a tendina, scritte come le pastiglie in tabella. */
-export const VOCI_FREQUENZA: { valore: FiltroFrequenza; testo: string }[] = [
-  { valore: 'scaduta', testo: 'Scaduta' },
-  { valore: 'in_scadenza', testo: `In scadenza (entro ${GIORNI_FREQUENZA_IN_SCADENZA}g)` },
-  { valore: 'attiva', testo: 'Attiva' },
-  { valore: 'nessuna', testo: 'Nessuna' },
-  { valore: 'richiesta_in_attesa', testo: 'Richiesta in attesa' },
+export const VOCI_PAGAMENTI: { valore: Situazione; testo: string; spiega: string }[] = [
+  { valore: 'deve_pagare', testo: 'Deve pagare', spiega: 'Periodo scaduto, o mai pagato.' },
+  { valore: 'in_scadenza', testo: 'In scadenza', spiega: `Il periodo pagato finisce entro ${GIORNI_FREQUENZA_IN_SCADENZA} giorni.` },
+  { valore: 'da_confermare', testo: 'Da confermare', spiega: 'Ha mandato una richiesta: si accetta dalla Dashboard, dopo aver incassato.' },
+  { valore: 'pagato', testo: 'Pagato', spiega: 'In regola: non c’è niente da dirgli.' },
 ]
 
 export const VOCI_CERTIFICATO: { valore: StatoCertificato; testo: string }[] = [
