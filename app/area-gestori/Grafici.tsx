@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { Fetta } from '@/lib/analisi'
 
 /**
@@ -193,6 +194,7 @@ export function Riquadro({
   valore,
   nota,
   tono = 'neutro',
+  href,
 }: {
   etichetta: string
   valore: string | number
@@ -201,19 +203,33 @@ export function Riquadro({
    *  smette di voler dire qualcosa. Il colore non è mai l'unica informazione —
    *  la nota sotto dice a parole di cosa si tratta. */
   tono?: 'neutro' | 'attenzione'
+  /** Dove si trovano le persone contate. Solo se la' il numero e' lo stesso. */
+  href?: string
 }) {
   const acceso = tono === 'attenzione'
-  return (
-    <div
-      className={`rounded-2xl border p-4 ${
-        acceso ? 'border-amber-200 bg-amber-50' : 'border-gray-100 bg-white'
-      }`}
-    >
-      <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">{etichetta}</p>
+  const classe = `block rounded-2xl border p-4 ${
+    acceso ? 'border-amber-200 bg-amber-50' : 'border-gray-100 bg-white'
+  }`
+  const contenuto = (
+    <>
+      <p className={`flex items-start justify-between gap-1 text-[11px] font-bold uppercase tracking-wide ${
+        acceso ? 'text-amber-900' : 'text-gray-500'
+      }`}>
+        {etichetta}
+        {href && <span aria-hidden className="text-xl leading-none -mt-1">›</span>}
+      </p>
       <p className={`text-2xl font-extrabold mt-1 ${acceso ? 'text-amber-800' : 'text-gray-900'}`}>
         {valore}
       </p>
-      {nota && <p className="text-[11px] text-gray-500 mt-0.5 leading-snug">{nota}</p>}
-    </div>
+      {nota && <p className={`text-[11px] mt-0.5 leading-snug ${acceso ? 'text-gray-700' : 'text-gray-500'}`}>{nota}</p>}
+    </>
+  )
+
+  return href ? (
+    <Link href={href} className={`${classe} transition-colors ${acceso ? 'hover:border-amber-400' : 'hover:border-gray-300'}`}>
+      {contenuto}
+    </Link>
+  ) : (
+    <div className={classe}>{contenuto}</div>
   )
 }

@@ -74,7 +74,12 @@ export function SociList({
   const inChiusura = useRef(false)
   const [colonna, setColonna] = useState<Colonna>('socio')
   const [verso, setVerso] = useState<Verso>('su')
-  const [filtri, setFiltri] = useState<Filtri>(FILTRI_VUOTI)
+  // Lo stato dei pagamenti sta anche nell'indirizzo: ci si arriva gia' filtrati
+  // dal riquadro della Dashboard, e ricaricando resta.
+  const [filtri, setFiltri] = useState<Filtri>(() => ({
+    ...FILTRI_VUOTI,
+    pagamenti: VOCI_PAGAMENTI.find(v => v.valore === parametri.get('pagamenti'))?.valore ?? '',
+  }))
   // La riga dei filtri sta nascosta finche' non serve: su venti soci la si usa
   // di rado, e sei caselle sempre aperte sopra la tabella la allontanano.
   const [mostraFiltri, setMostraFiltri] = useState(false)
@@ -83,8 +88,17 @@ export function SociList({
   // Lo stato dei pagamenti si vede gia' acceso nella sua fila: contarlo anche
   // sul pulsante stringeva la casella di ricerca per dire due volte lo stesso.
   const altriFiltri = quantiFiltriAttivi({ ...filtri, pagamenti: '' })
-  const cambia = (campo: keyof Filtri, valore: string) =>
+  function cambia(campo: keyof Filtri, valore: string) {
     setFiltri(f => ({ ...f, [campo]: valore }) as Filtri)
+    if (campo === 'pagamenti') scriviPagamenti(valore)
+  }
+
+  function scriviPagamenti(valore: string) {
+    const p = new URLSearchParams(parametri.toString())
+    if (valore) p.set('pagamenti', valore)
+    else p.delete('pagamenti')
+    window.history.replaceState(null, '', p.size > 0 ? `?${p.toString()}` : window.location.pathname)
+  }
 
   function ordinaPer(c: Colonna) {
     if (c === colonna) {
@@ -170,7 +184,10 @@ export function SociList({
           {altriFiltri > 0 && (
             <button
               type="button"
-              onClick={() => setFiltri(FILTRI_VUOTI)}
+              onClick={() => {
+                setFiltri(FILTRI_VUOTI)
+                scriviPagamenti('')
+              }}
               className="shrink-0 px-3 py-2.5 text-sm font-semibold rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors"
             >
               Azzera

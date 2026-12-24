@@ -14,6 +14,7 @@ import {
 import { AvvisoRinnovo } from './AvvisoRinnovo'
 import { ContattiRichiesta } from './ContattiRichiesta'
 import type { DatiSocio } from '@/lib/contattiSocio'
+import { statoInLista, type AbbonamentoGrezzo } from '@/lib/statoInLista'
 import { SchedaGrafico, BarreOrizzontali, Colonne, Riquadro } from './Grafici'
 
 function formatData(d: string | null) {
@@ -56,6 +57,7 @@ export default async function AreaGestoriPage() {
     { data: tesseramentiRaw },
     { data: abbonamentiRaw },
     { data: recentiRaw },
+    { data: sociRaw },
   ] = await Promise.all([
     // Senza filtro di stagione: una richiesta aspetta finche' qualcuno la
     // decide. Filtrando, il 15 agosto sparivano quelle mandate prima.
@@ -109,6 +111,14 @@ export default async function AreaGestoriPage() {
       `)
       .eq('stato_pagamento', 'pagato')
       .gte('data_fine_validita', limiteRichiamo),
+    // Per «Deve pagare»: tutti i soci e tutte le stagioni, come nella lista.
+    supabase
+      .from('soci')
+      .select(`
+        id,
+        tesseramenti_annuali(anno_sportivo),
+        abbonamenti_soci(id, anno_sportivo, stato_pagamento, attivita_id, data_inizio_validita, data_fine_validita, catalogo_attivita(nome_attivita, tipo))
+      `),
   ])
 
   type RawRichiesta = {
@@ -254,6 +264,17 @@ export default async function AreaGestoriPage() {
 
   const attiviOggi = pagati.filter(a => a.fine !== null && giorniAllaScadenza(a.fine as string) >= 0).length
 
+  // Le stesse persone che la Lista soci mostra toccando il riquadro.
+  const situazioni = ((sociRaw ?? []) as unknown as {
+    tesseramenti_annuali: { anno_sportivo: string }[] | null
+    abbonamenti_soci: AbbonamentoGrezzo[] | null
+  }[])
+    .map(s => statoInLista(s, annoSportivo, annoSportivo))
+    .filter(s => s.inElenco)
+    .map(s => s.pagamenti.situazione)
+  const devonoPagare = situazioni.filter(s => s === 'deve_pagare').length
+  const staPerScadere = situazioni.filter(s => s === 'in_scadenza').length
+
   /* ---------------- Frequenze da rinnovare ----------------
      L'ultimo giorno pagato per socio e per ambito: chi ha gia' rinnovato ha
      una fine piu' avanti e non compare. Restano quelli che finiscono entro
@@ -371,16 +392,23 @@ export default async function AreaGestoriPage() {
               nota="Periodi pagati e non ancora finiti"
             />
             <Riquadro
-              etichetta="Da rinnovare"
-              valore={daSentire.length}
-              nota={`Scadono entro ${GIORNI_FREQUENZA_IN_SCADENZA} giorni o scaduti, e non ancora rinnovati`}
-              tono={daSentire.length > 0 ? 'attenzione' : 'neutro'}
+              etichetta="Deve pagare"
+              valore={devonoPagare}
+              nota={
+                'Soci scaduti o che non hanno mai pagato' +
+                (staPerScadere > 0
+                  ? `. ${staPerScadere === 1 ? 'Un altro scade' : `Altri ${staPerScadere} scadono`} entro ${GIORNI_FREQUENZA_IN_SCADENZA} giorni`
+                  : '')
+              }
+              tono={devonoPagare > 0 ? 'attenzione' : 'neutro'}
+              href="/area-gestori/soci?pagamenti=deve_pagare"
             />
             <Riquadro
               etichetta="Da confermare"
               valore={richieste.length}
               nota="Richieste in attesa di una decisione"
               tono={richieste.length > 0 ? 'attenzione' : 'neutro'}
+              href="#richieste"
             />
           </div>
 
@@ -559,7 +587,11 @@ export default async function AreaGestoriPage() {
             <div className="px-6 pb-5 space-y-2">
               <p className="text-xs text-gray-400">
                 L&apos;ultimo periodo pagato di ogni socio: chi ha già rinnovato non compare. Chi è
-                scaduto resta qui per {GIORNI_SCADUTA_DA_RICHIAMARE} giorni.
+                scaduto resta qui per {GIORNI_SCADUTA_DA_RICHIAMARE} giorni. Chi non ha mai pagato, o è
+                scaduto da più tempo, è solo in{' '}
+                <Link href="/area-gestori/soci?pagamenti=deve_pagare" className="font-semibold text-blue-700 underline">
+                  Deve pagare
+                </Link>.
               </p>
               {daRinnovare.length === 0 ? (
                 <p className="text-sm text-gray-400 py-2">Niente da richiamare per ora.</p>

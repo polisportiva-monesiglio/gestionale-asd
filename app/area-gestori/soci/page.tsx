@@ -5,9 +5,7 @@ import { getAnnoSportivo } from '@/lib/stagione'
 import { SociList } from './SociList'
 import { StagioneSelect } from './StagioneSelect'
 import { leggiDecisioni, type Decisione } from '@/lib/storicoDecisioni'
-import { situazionePagamenti } from '@/lib/situazionePagamenti'
-import { GIORNI_SCADUTA_DA_RICHIAMARE } from '@/lib/scadenzeFrequenza'
-import { giorniAllaScadenza } from '@/lib/analisi'
+import { statoInLista, unaAttivita } from '@/lib/statoInLista'
 
 const GIORNI_NUOVO_ISCRITTO = 7
 
@@ -114,29 +112,8 @@ export default async function ListaSociPage({
   const sociConStagione = ((sociRaw ?? []) as unknown as RawSocio[])
     .map(s => {
       const tess = (s.tesseramenti_annuali ?? []).find(t => t.anno_sportivo === stagioneSelezionata) ?? null
-      const absCorrenti = (s.abbonamenti_soci ?? []).filter(a => a.anno_sportivo === stagioneSelezionata)
-      // Di tutte le stagioni, come i pagamenti: una richiesta rimasta in attesa
-      // da quella prima e' ancora da decidere.
-      const pendenti = (s.abbonamenti_soci ?? []).filter(a => a.stato_pagamento === 'da_saldare')
+      const { pagamenti, pendenti, iscrittoStagione, inElenco } = statoInLista(s, stagioneSelezionata, annoCorrente)
       const abPending = pendenti[0]
-      const unaAttivita = (a: (typeof absCorrenti)[number]) =>
-        Array.isArray(a.catalogo_attivita) ? a.catalogo_attivita[0] ?? null : a.catalogo_attivita
-
-      // Com'e' messo oggi, qualunque stagione si stia guardando: la domanda e'
-      // se va detto di pagare a chi si ha davanti.
-      const pagamenti = situazionePagamenti(
-        (s.abbonamenti_soci ?? [])
-          .filter(a => a.stato_pagamento === 'pagato')
-          .map(a => ({
-            id: a.id,
-            attivitaId: a.attivita_id,
-            tipo: unaAttivita(a)?.tipo ?? null,
-            attivita: unaAttivita(a)?.nome_attivita ?? 'Periodo di frequenza',
-            inizio: a.data_inizio_validita,
-            fine: a.data_fine_validita,
-          })),
-        pendenti.map(a => ({ attivitaId: a.attivita_id, tipo: unaAttivita(a)?.tipo ?? null }))
-      )
 
       // Il segno vale per cio' di cui parla: quello su un periodo sparisce da
       // solo col rinnovo, quello sul socio conta finche' non ha mai pagato.
@@ -155,15 +132,6 @@ export default async function ListaSociPage({
 
       const tesserato = (s.tesseramenti_annuali ?? []).some(t => t.anno_sportivo === annoCorrente)
       const quotaVersata = absStagioneInCorso.some(a => a.stato_pagamento === 'pagato')
-      const iscrittoStagione =
-        !!tess || absCorrenti.some(a => a.stato_pagamento === 'pagato' || a.stato_pagamento === 'da_saldare')
-      // A inizio stagione chi non ha ancora rinnovato continua a venire: senza
-      // questo, cercandolo per nome a settembre non si troverebbe nessuno.
-      const ultimaFine = pagamenti.coperture.reduce<string | null>((m, c) => (c.fine && (!m || c.fine > m) ? c.fine : m), null)
-      const daPoco =
-        stagioneSelezionata === annoCorrente &&
-        (pendenti.length > 0 || (!!ultimaFine && giorniAllaScadenza(ultimaFine) >= -GIORNI_SCADUTA_DA_RICHIAMARE))
-
       const nuovoIscritto = !!s.data_registrazione && new Date(s.data_registrazione).getTime() >= sogliaNuovoIscritto
 
       return {
@@ -186,7 +154,7 @@ export default async function ListaSociPage({
         haCertificato: !!tess?.url_certificato_pdf,
         nuovoIscritto,
         iscrittoStagione,
-        inElenco: iscrittoStagione || daPoco,
+        inElenco,
         // Per un minorenne si contatta il genitore: lo decide `contattoDi`.
         contatti: {
           nome: s.nome,
