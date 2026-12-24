@@ -1,7 +1,8 @@
 'use client'
 
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
-import { confermaPagamento, rifiutaPagamento } from './actions'
+import { confermaPagamento, rifiutaPagamento, type GestoreResult } from './actions'
+import { useSegnalaEsito } from './EsitiRichieste'
 import { Spinner } from '@/app/components/Spinner'
 import { METODI_PAGAMENTO, etichettaMetodo, metodoAccettabile } from '@/lib/pagamenti'
 
@@ -40,8 +41,40 @@ export function AzioniRichiesta({
   abbonamentoId: string
   riepilogo: RiepilogoRichiesta
 }) {
-  const [statoConferma, azioneConferma, confermaInCorso] = useActionState(confermaPagamento, null)
-  const [statoRifiuto, azioneRifiuto, rifiutoInCorso] = useActionState(rifiutaPagamento, null)
+  // L'esito si segnala da dentro l'azione e non da un effetto: quando arriva la
+  // risposta questa scheda e' gia' tolta dall'elenco, e l'effetto non parte.
+  const segnala = useSegnalaEsito()
+  const [statoConferma, azioneConferma, confermaInCorso] = useActionState(
+    async (prima: GestoreResult | null, dati: FormData) => {
+      const esito = await confermaPagamento(prima, dati)
+      if (esito.ok) {
+        segnala({
+          id: abbonamentoId,
+          tipo: 'confermata',
+          messaggio: esito.message,
+          dettaglio: `${r.nomeSocio} · ${euro(r.prezzo + r.uisp)} · ${etichettaMetodo(String(dati.get('metodo_pagamento')))}`,
+          ricevutaPath: esito.ricevutaPath,
+        })
+      }
+      return esito
+    },
+    null
+  )
+  const [statoRifiuto, azioneRifiuto, rifiutoInCorso] = useActionState(
+    async (prima: GestoreResult | null, dati: FormData) => {
+      const esito = await rifiutaPagamento(prima, dati)
+      if (esito.ok) {
+        segnala({
+          id: abbonamentoId,
+          tipo: 'rifiutata',
+          messaggio: esito.message,
+          dettaglio: `${r.nomeSocio} · ${r.nomeAttivita}`,
+        })
+      }
+      return esito
+    },
+    null
+  )
   const [apriRifiuto, setApriRifiuto] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [apriConferma, setApriConferma] = useState(false)
@@ -58,27 +91,8 @@ export function AzioniRichiesta({
     if (apriConferma) titolo.current?.focus({ preventScroll: true })
   }, [apriConferma])
 
-  if (statoConferma?.ok) {
-    return (
-      <div className="text-right space-y-1">
-        <p className="text-xs font-semibold text-green-600">✓ {statoConferma.message}</p>
-        {statoConferma.ricevutaPath && (
-          <a
-            href={`/api/ricevuta-download?path=${encodeURIComponent(statoConferma.ricevutaPath)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block text-xs font-medium text-blue-600 underline"
-          >
-            Scarica ricevuta PDF
-          </a>
-        )}
-      </div>
-    )
-  }
-
-  if (statoRifiuto?.ok) {
-    return <p className="text-xs font-semibold text-red-600 text-right">✕ {statoRifiuto.message}</p>
-  }
+  // Gia' decisa: l'esito lo mostra `EsitiRichieste`, in cima all'elenco.
+  if (statoConferma?.ok || statoRifiuto?.ok) return null
 
   if (apriRifiuto) {
     return (

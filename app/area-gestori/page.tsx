@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getAnnoSportivo } from '@/lib/stagione'
 import { AzioniRichiesta } from './AzioniRichiesta'
+import { EsitiRichieste } from './EsitiRichieste'
 import { etichettaInizio, formattaGiorno, coperturaFinoAl } from '@/lib/abbonamento'
 import { MenuDrawer } from './MenuDrawer'
 import { etichettaMetodo } from '@/lib/pagamenti'
@@ -463,6 +464,7 @@ export default async function AreaGestoriPage() {
               </span>
             </div>
 
+            <EsitiRichieste>
             {richieste.length === 0 ? (
               <p className="text-sm text-gray-400 text-center py-6">Nessuna richiesta in attesa.</p>
             ) : (
@@ -565,6 +567,7 @@ export default async function AreaGestoriPage() {
                 ))}
               </div>
             )}
+            </EsitiRichieste>
           </section>
 
           {/* ---------------- Scadenze ----------------
