@@ -547,7 +547,20 @@ export default async function AreaGestoriPage() {
                       contattatoIl={r.contattatoIl}
                     />
 
-                    <AzioniRichiesta abbonamentoId={r.id} />
+                    <AzioniRichiesta
+                      abbonamentoId={r.id}
+                      riepilogo={{
+                        nomeSocio: r.nomeSocio,
+                        nomeAttivita: r.nomeAttivita,
+                        prezzo: r.prezzoBase,
+                        uisp: r.uisp,
+                        periodo: r.dataInizio
+                          ? `dal ${formattaGiorno(r.dataInizio)} al ${formattaGiorno(r.dataFine)}`
+                          : null,
+                        metodo: r.metodo ? etichettaMetodo(r.metodo) : null,
+                        giaPagatoFinoAl: r.giaCopertaFinoAl ? formattaGiorno(r.giaCopertaFinoAl) : null,
+                      }}
+                    />
                   </div>
                 ))}
               </div>
