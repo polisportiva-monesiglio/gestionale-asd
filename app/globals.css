@@ -12,12 +12,10 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* Niente variante per il tema scuro: le pagine sono disegnate solo in chiaro.
+   Schiarire qui il testo lo rendeva grigio chiaro su bianco in tutti i campi
+   senza un colore proprio (es. il codice di accesso) a chi ha il telefono in
+   tema scuro. */
 
 body {
   background: var(--background);
